@@ -20,7 +20,6 @@ export const ENDPOINTS = {
   MASTER_TREATMENTS: `${GATEWAY_URL}/pharmacy/master/treatments`,
   PRESCRIPTIONS: `${GATEWAY_URL}/pharmacy/prescriptions`,
   HOSPITALIZATIONS: `${GATEWAY_URL}/inpatient/hospitalizations`,
-  HOSPITALIZATIONS_ACTIVE: `${GATEWAY_URL}/inpatient/hospitalizations/active`,
   DAILY_MONITORING: (hospId) => `${GATEWAY_URL}/inpatient/hospitalizations/${hospId}/monitorings`,
 };
 

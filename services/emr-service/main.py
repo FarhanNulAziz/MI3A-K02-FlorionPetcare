@@ -85,7 +85,7 @@ def get_current_user(authorization: Optional[str] = Header(None)):
             token,
             JWT_SECRET,
             algorithms=[JWT_ALGORITHM],
-            options={"verify_aud": False, "verify_iss": False},
+            options={"verify_aud": False, "verify_iss": False, "verify_sub": False},
         )
         return payload
     except jwt.ExpiredSignatureError:

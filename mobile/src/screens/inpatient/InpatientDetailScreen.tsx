@@ -9,7 +9,9 @@ import {
   addDailyMonitoring,
   dischargeInpatient,
 } from '../../services/inpatientService';
+import { getUser } from '../../utils/storage';
 
+const STAFF_ROLES = ['admin', 'manajer', 'dokter', 'paramedik'];
 const APPETITE_OPTIONS = ['Baik / Lahap', 'Menurun', 'Tidak Mau Makan'];
 const EXCRETION_OPTIONS = ['Normal', 'Sedikit', 'Tidak Ada'];
 
@@ -44,6 +46,11 @@ ${message}`);
   const loadDetail = useCallback(async () => {
     if (!hospId) return;
     try {
+      const user = await getUser();
+      if (!STAFF_ROLES.includes(String(user?.role || '').toLowerCase())) {
+        router.replace('/(tabs)');
+        return;
+      }
       const res = await getHospitalizationDetail(hospId);
       setDetail(res.data || res);
     } catch {
@@ -51,7 +58,7 @@ ${message}`);
     } finally {
       setLoading(false);
     }
-  }, [hospId]);
+  }, [hospId, router]);
 
   useFocusEffect(
     useCallback(() => {
@@ -116,7 +123,7 @@ Total biaya inap: Rp ${Number(bill.total_cost).toLocaleString('id-ID')}`
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => (router.canGoBack() ? router.back() : router.replace('/inpatient'))}>
-          <Text style={styles.backText}>? Kembali</Text>
+          <Text style={styles.backText}>← Kembali</Text>
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Detail Rawat Inap</Text>
       </View>
@@ -226,9 +233,9 @@ Total biaya inap: Rp ${Number(bill.total_cost).toLocaleString('id-ID')}`
             monitorings.map((m: any) => (
               <View key={m.id} style={styles.monItem}>
                 <Text style={styles.monDate}>{m.monitoring_date}</Text>
-                <Text style={styles.monLine}>Nafsu Makan: {m.appetite || '-'} ? PIP: {m.pip || '-'} ? PUP: {m.pup || '-'}</Text>
+                <Text style={styles.monLine}>Nafsu Makan: {m.appetite || '-'} • PIP: {m.pip || '-'} • PUP: {m.pup || '-'}</Text>
                 <Text style={styles.monLine}>
-                  Muntah: {m.vomiting ? 'Ya' : 'Tidak'} ? Diare: {m.diarrhea ? 'Ya' : 'Tidak'}
+                  Muntah: {m.vomiting ? 'Ya' : 'Tidak'} • Diare: {m.diarrhea ? 'Ya' : 'Tidak'}
                 </Text>
                 {m.notes ? <Text style={styles.monNotes}>Catatan: {m.notes}</Text> : null}
               </View>

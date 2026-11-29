@@ -64,13 +64,18 @@ export default function Beranda() {
     );
   }
 
-  const chartData = user?.role === 'pemilik'
+  const role = String(user?.role || '').toLowerCase();
+  const canAccessInpatient = ['admin', 'manajer', 'dokter', 'paramedik'].includes(role);
+
+  const chartData = role === 'pemilik'
     ? [{ label: 'Hewan Saya', value: stats.totalPasien, color: '#0D9488' }]
-    : [
-        { label: 'Pemilik', value: stats.totalPemilik, color: '#3B82F6' },
-        { label: 'Pasien', value: stats.totalPasien, color: '#0D9488' },
-        { label: 'Layanan', value: stats.totalLayanan, color: '#F59E0B' }
-      ];
+    : role === 'admin' || role === 'manajer'
+      ? [
+          { label: 'Pemilik', value: stats.totalPemilik, color: '#3B82F6' },
+          { label: 'Pasien', value: stats.totalPasien, color: '#0D9488' },
+          { label: 'Layanan', value: stats.totalLayanan, color: '#F59E0B' }
+        ]
+      : [{ label: 'Pasien', value: stats.totalPasien, color: '#0D9488' }];
 
   const maxVal = Math.max(...chartData.map(d => d.value), 1);
 
@@ -95,22 +100,24 @@ export default function Beranda() {
           </View>
         </LinearGradient>
 
-        {/* MENU CEPAT RAWAT INAP (US-2004) */}
-        <TouchableOpacity
-          style={styles.quickActionCard}
-          onPress={() => router.push('/inpatient')}
-        >
-          <View style={styles.quickActionLeft}>
-            <View style={styles.quickActionIcon}>
-              <Text style={{ fontSize: 22 }}>🏥</Text>
+        {/* MENU CEPAT RAWAT INAP (US-2004, khusus staf klinik) */}
+        {canAccessInpatient && (
+          <TouchableOpacity
+            style={styles.quickActionCard}
+            onPress={() => router.push('/inpatient')}
+          >
+            <View style={styles.quickActionLeft}>
+              <View style={styles.quickActionIcon}>
+                <Text style={{ fontSize: 22 }}>🏥</Text>
+              </View>
+              <View>
+                <Text style={styles.quickActionTitle}>Kelola Rawat Inap</Text>
+                <Text style={styles.quickActionSub}>Pendaftaran kandang, daily monitoring & pemulangan</Text>
+              </View>
             </View>
-            <View>
-              <Text style={styles.quickActionTitle}>Kelola Rawat Inap</Text>
-              <Text style={styles.quickActionSub}>Pendaftaran kandang, daily monitoring & pemulangan</Text>
-            </View>
-          </View>
-          <Text style={styles.quickActionArrow}>→</Text>
-        </TouchableOpacity>
+            <Text style={styles.quickActionArrow}>→</Text>
+          </TouchableOpacity>
+        )}
 
         {/* IDENTITAS KLINIK & STATISTIK */}
         <View style={styles.row}>

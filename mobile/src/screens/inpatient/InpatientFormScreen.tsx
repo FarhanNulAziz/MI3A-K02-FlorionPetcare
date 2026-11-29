@@ -5,6 +5,9 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { admitInpatient, getPatientsList } from '../../services/inpatientService';
+import { getUser } from '../../utils/storage';
+
+const STAFF_ROLES = ['admin', 'manajer', 'dokter', 'paramedik'];
 
 const PACKAGES = [
   { price: '35000', title: 'Paket Standar', desc: 'Kandang standar, pakan harian, observasi rutin' },
@@ -33,6 +36,11 @@ export default function InpatientFormScreen() {
   useEffect(() => {
     const loadPatients = async () => {
       try {
+        const user = await getUser();
+        if (!STAFF_ROLES.includes(String(user?.role || '').toLowerCase())) {
+          router.replace('/(tabs)');
+          return;
+        }
         const res = await getPatientsList();
         const list = res.data || res || [];
         setPatients(Array.isArray(list) ? list : []);
@@ -43,7 +51,7 @@ export default function InpatientFormScreen() {
       }
     };
     loadPatients();
-  }, []);
+  }, [router]);
 
   const handleSubmit = async () => {
     if (!selectedPatientId || !cageNumber.trim() || !admissionDate.trim() || !packagePrice) {
@@ -75,7 +83,7 @@ export default function InpatientFormScreen() {
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => (router.canGoBack() ? router.back() : router.replace('/inpatient'))}>
-          <Text style={styles.backText}>? Kembali</Text>
+          <Text style={styles.backText}>← Kembali</Text>
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Daftar Rawat Inap</Text>
       </View>
@@ -97,7 +105,7 @@ export default function InpatientFormScreen() {
                   >
                     <Text style={[styles.patientChipName, selected && styles.patientChipNameActive]}>{p.name}</Text>
                     <Text style={[styles.patientChipSub, selected && { color: '#CCFBF1' }]}>
-                      {p.species} ? {p.owner?.name || 'Pemilik'}
+                      {p.species} • {p.owner?.name || 'Pemilik'}
                     </Text>
                   </TouchableOpacity>
                 );

@@ -6,6 +6,7 @@ import {
 import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { login } from '../services/authService';
+import { saveSession } from '../utils/storage';
 import CustomAlert from '../components/custom-alert';
 
 // PERBAIKAN: Label dibuat lebih singkat agar tidak turun ke baris kedua
@@ -44,7 +45,7 @@ export default function LoginScreen() {
 
         setLoading(true);
         try {
-            const response = await login(email, password);
+            const response = await login(email, password, false);
             const userRoleFromDB = response.user.role;
 
             let isRoleMatch = false;
@@ -58,6 +59,10 @@ export default function LoginScreen() {
             if (!isRoleMatch) {
                 setAlert({ visible: true, title: 'Akses Ditolak', message: `Akun Anda terdaftar sebagai "${userRoleFromDB}", bukan "${selectedRole}".`, type: 'error', onConfirm: undefined });
                 return;
+            }
+
+            if (response.success && response.access_token) {
+                await saveSession(response.access_token, response.user);
             }
 
             setAlert({ visible: true, title: 'Login Berhasil', message: `Selamat datang kembali, ${response.user.name}!`, type: 'success', onConfirm: () => router.replace('/(tabs)') });

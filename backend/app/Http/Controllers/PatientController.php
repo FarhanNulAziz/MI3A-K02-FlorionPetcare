@@ -86,8 +86,10 @@ class PatientController extends Controller
         ], 201);
     }
 
-    public function show(Patient $patient)
+    public function show(Request $request, Patient $patient)
     {
+        $this->ensurePatientAccess($request, $patient);
+
         return response()->json([
             'success' => true,
             'data' => $patient->load('owner'),
@@ -96,6 +98,7 @@ class PatientController extends Controller
 
     public function update(Request $request, Patient $patient)
     {
+        $this->ensurePatientAccess($request, $patient);
         $user = $request->user();
 
         $rules = [
@@ -181,13 +184,27 @@ class PatientController extends Controller
 
 
 
-    public function destroy(Patient $patient)
+    public function destroy(Request $request, Patient $patient)
     {
+        $this->ensurePatientAccess($request, $patient);
         $patient->delete();
 
         return response()->json([
             'success' => true,
             'message' => 'Data pasien berhasil dihapus.',
         ]);
+    }
+
+    private function ensurePatientAccess(Request $request, Patient $patient): void
+    {
+        $user = $request->user();
+        if ($user->role !== 'pemilik') {
+            return;
+        }
+
+        $owner = Owner::where('email', $user->email)->first();
+        if (! $owner || (int) $patient->owner_id !== (int) $owner->id) {
+            abort(403, 'Anda tidak memiliki hak akses untuk data pasien ini.');
+        }
     }
 }

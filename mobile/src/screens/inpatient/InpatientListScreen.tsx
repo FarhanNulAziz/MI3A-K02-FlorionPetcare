@@ -5,6 +5,9 @@ import {
 } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { getHospitalizations } from '../../services/inpatientService';
+import { getUser } from '../../utils/storage';
+
+const STAFF_ROLES = ['admin', 'manajer', 'dokter', 'paramedik'];
 
 export default function InpatientListScreen() {
   const router = useRouter();
@@ -15,6 +18,11 @@ export default function InpatientListScreen() {
 
   const fetchData = async () => {
     try {
+      const user = await getUser();
+      if (!STAFF_ROLES.includes(String(user?.role || '').toLowerCase())) {
+        router.replace('/(tabs)');
+        return;
+      }
       const res = await getHospitalizations(statusFilter);
       setData(res.data || []);
     } catch (error) {
@@ -53,7 +61,7 @@ export default function InpatientListScreen() {
           <View style={{ flex: 1, marginLeft: 12 }}>
             <Text style={styles.patientName}>{item.patient?.name || `Pasien #${item.patient_id}`}</Text>
             <Text style={styles.ownerText}>
-              Pemilik: {item.patient?.owner?.name || '-'} ? {item.patient?.species || 'Hewan'}
+              Pemilik: {item.patient?.owner?.name || '-'} • {item.patient?.species || 'Hewan'}
             </Text>
           </View>
           <View style={[styles.badge, isInpatient ? styles.badgeActive : styles.badgeDone]}>
@@ -78,7 +86,7 @@ export default function InpatientListScreen() {
       <View style={styles.header}>
         <View style={styles.headerRow}>
           <TouchableOpacity onPress={handleBack} style={styles.backBtn}>
-            <Text style={styles.backText}>? Kembali</Text>
+            <Text style={styles.backText}>← Kembali</Text>
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Rawat Inap</Text>
           <TouchableOpacity

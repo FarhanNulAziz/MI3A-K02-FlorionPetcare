@@ -42,6 +42,7 @@ services:
     build: ./services/inpatient-service
     environment:
       DATABASE_URL: mysql+pymysql://root:root@db:3306/florion_inpatient
+      JWT_SECRET: 4nZx1Zh865fa9uSRePV0OtW23jvdxbnUHDNiR68Hoy48BEOvGztYnoRZUYUzrMwG
     depends_on:
       db:
         condition: service_healthy
