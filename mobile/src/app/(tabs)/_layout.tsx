@@ -70,11 +70,18 @@ function CustomDrawerContent(props: any) {
     );
   };
 
+
+  const canAccessPemilik = user?.role === 'admin' || user?.role === 'manajer' || user?.role === 'paramedik';
+  const canAccessPasien = user?.role === 'admin' || user?.role === 'manajer' || user?.role === 'dokter' || user?.role === 'paramedik' || user?.role === 'pemilik';
+  const canAccessLayanan = user?.role === 'admin' || user?.role === 'manajer';
+  const canAccessKasir = user?.role === 'admin';
+
   const role = String(user?.role || '').toLowerCase();
   const canAccessPemilik = ['admin', 'manajer', 'paramedik'].includes(role);
   const canAccessPasien = ['admin', 'manajer', 'dokter', 'paramedik', 'pemilik'].includes(role);
   const canAccessRawatInap = ['admin', 'manajer', 'dokter', 'paramedik'].includes(role);
   const canAccessLayanan = ['admin', 'manajer'].includes(role);
+  const canAccessKasir = role === 'admin';
 
   return (
     <View style={{ flex: 1, backgroundColor: '#FFFFFF' }}>
@@ -102,7 +109,10 @@ function CustomDrawerContent(props: any) {
           <MenuItem title="Rawat Inap" icon={'\u{1F3E5}'} path="/inpatient" />
         )}
         {canAccessLayanan && <MenuItem title="Master Layanan" icon={'\u{1F489}'} path="/layanan" />}
-        <MenuItem title="Profil Saya" icon={'\u2699\uFE0F'} path="/profil" />
+        {canAccessKasir && <MenuItem title="Kasir / Transaksi" icon={'\u{1F4B3}'} path="/pos" />}
+        {canAccessKasir && <MenuItem title="Transaksi Belum Lunas" icon={'\u{1F9FE}'} path="/transaksi-belum-lunas" />}
+        <MenuItem title="Profil Saya" icon={'\u{2699}\u{FE0F}'} path="/profil" />
+
       </ScrollView>
 
       <View style={styles.drawerFooter}>

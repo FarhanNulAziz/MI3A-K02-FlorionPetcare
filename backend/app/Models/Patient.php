@@ -47,4 +47,12 @@ class Patient extends Model
     {
         return $this->hasMany(Hospitalization::class);
     }
+
+    /**
+     * Relasi ke seluruh transaksi pembayaran pasien.
+     */
+    public function transactions(): HasMany
+    {
+        return $this->hasMany(Transaction::class);
+    }
 }

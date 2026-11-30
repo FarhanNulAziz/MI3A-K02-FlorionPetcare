@@ -16,6 +16,7 @@ class DatabaseSeeder extends Seeder
             ServiceSeeder::class,
             PatientSeeder::class,
             MedicalRecordSeeder::class,
+            TransactionSeeder::class,
         ]);
     }
 }
