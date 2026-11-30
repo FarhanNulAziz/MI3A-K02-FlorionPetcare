@@ -1,0 +1,328 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Service;
+use App\Models\Transaction;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+class TransactionController extends Controller
+{
+    /**
+     * Menampilkan daftar transaksi.
+     *
+     * Versi minimal US-1005; diperluas di US-1006 (filter tanggal/pasien).
+     */
+    public function index(Request $request)
+    {
+        $query = Transaction::with(['patient.owner', 'details'])->latest();
+
+        if ($request->filled('payment_status')) {
+            $query->where('payment_status', $request->query('payment_status'));
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => $query->get(),
+        ]);
+    }
+
+    /**
+     * Menampilkan detail satu transaksi.
+     *
+     * Versi minimal US-1005; diperluas di US-1006 (filter tanggal/pasien).
+     */
+    public function show(Transaction $transaction)
+    {
+        return response()->json([
+            'success' => true,
+            'data' => $transaction->load([
+                'patient.owner',
+                'details.service',
+                'user',
+                'payer',
+            ]),
+        ]);
+    }
+
+    /**
+     * Menyimpan transaksi pembayaran baru.
+     */
+    public function store(Request $request)
+    {
+        $validated = $request->validate([
+            'patient_id' => ['required', 'integer', 'exists:patients,id'],
+            'medical_record_id' => ['nullable', 'integer', 'min:1'],
+            'payment_status' => ['required', 'string', Rule::in(['lunas', 'belum'])],
+            'notes' => ['nullable', 'string'],
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.service_id' => ['required', 'integer', 'exists:services,id'],
+            'items.*.quantity' => ['nullable', 'integer', 'min:1'],
+            'items.*.price' => ['nullable', 'numeric', 'min:1', 'max:99999999.99'],
+        ], [
+            'patient_id.required' => 'Pasien wajib dipilih.',
+            'patient_id.exists' => 'Pasien tidak ditemukan.',
+            'medical_record_id.integer' => 'Rekam medis tidak valid.',
+            'medical_record_id.min' => 'Rekam medis tidak valid.',
+            'payment_status.required' => 'Status pembayaran wajib dipilih.',
+            'payment_status.in' => 'Status pembayaran harus lunas atau belum.',
+            'notes.string' => 'Catatan harus berupa teks.',
+            'items.required' => 'Minimal satu item layanan wajib dipilih.',
+            'items.array' => 'Item layanan harus berupa daftar.',
+            'items.min' => 'Minimal satu item layanan wajib dipilih.',
+            'items.*.service_id.required' => 'Layanan wajib dipilih.',
+            'items.*.service_id.integer' => 'Layanan tidak valid.',
+            'items.*.service_id.exists' => 'Layanan tidak ditemukan.',
+            'items.*.quantity.integer' => 'Jumlah layanan harus berupa bilangan bulat.',
+            'items.*.quantity.min' => 'Jumlah layanan minimal 1.',
+            'items.*.price.numeric' => 'Harga layanan harus berupa angka.',
+            'items.*.price.min' => 'Harga layanan harus lebih dari 0.',
+            'items.*.price.max' => 'Harga layanan terlalu besar.',
+        ]);
+
+        $user = $request->user();
+        $patientId = (int) $validated['patient_id'];
+        $medicalRecordId = isset($validated['medical_record_id'])
+            ? (int) $validated['medical_record_id']
+            : null;
+
+        // Hanya panggil EMR bila admin memang menghubungkan rekam medis.
+        if ($medicalRecordId !== null) {
+            $this->ensureMedicalRecordBelongsToPatient(
+                $request,
+                $patientId,
+                $medicalRecordId
+            );
+        }
+
+        // Simpan indeks asli agar pesan error harga relatif menunjuk item yang benar.
+        $requestedItems = [];
+        foreach ($validated['items'] as $index => $item) {
+            $requestedItems[] = [
+                'index' => $index,
+                'service_id' => (int) $item['service_id'],
+                'quantity' => (int) ($item['quantity'] ?? 1),
+                'price' => isset($item['price']) ? (float) $item['price'] : null,
+            ];
+        }
+
+        $transaction = DB::transaction(function () use (
+            $validated,
+            $requestedItems,
+            $user,
+            $patientId,
+            $medicalRecordId
+        ) {
+            $services = Service::whereIn('id', array_column($requestedItems, 'service_id'))
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
+
+            // Layanan harga tetap digabungkan per service_id; layanan relatif
+            // hanya digabungkan ketika service_id dan harganya sama.
+            $groups = [];
+
+            foreach ($requestedItems as $item) {
+                $service = $services->get($item['service_id']);
+
+                if (! $service) {
+                    throw ValidationException::withMessages([
+                        'items' => 'Layanan tidak ditemukan.',
+                    ]);
+                }
+
+                if (! $service->is_active) {
+                    throw ValidationException::withMessages([
+                        'items' => "Layanan {$service->name} tidak aktif.",
+                    ]);
+                }
+
+                $servicePrice = (float) $service->price;
+
+                if ($servicePrice !== 0.0) {
+                    $price = $servicePrice;
+                    $groupKey = "fixed:{$service->id}";
+                } else {
+                    if ($item['price'] === null || $item['price'] <= 0) {
+                        throw ValidationException::withMessages([
+                            "items.{$item['index']}.price" => "Layanan {$service->name} berharga relatif, harga wajib diisi.",
+                        ]);
+                    }
+
+                    $price = round($item['price'], 2);
+                    $groupKey = "relative:{$service->id}:".number_format($price, 2, '.', '');
+                }
+
+                if (! isset($groups[$groupKey])) {
+                    $groups[$groupKey] = [
+                        'service' => $service,
+                        'price' => $price,
+                        'quantity' => 0,
+                    ];
+                }
+
+                $groups[$groupKey]['quantity'] += $item['quantity'];
+            }
+
+            $details = [];
+            $total = 0;
+
+            foreach ($groups as $group) {
+                $service = $group['service'];
+                $price = $group['price'];
+                $quantity = $group['quantity'];
+                $subtotal = round($price * $quantity, 2);
+
+                $details[] = [
+                    'service_id' => $service->id,
+                    'service_name' => $service->name,
+                    'price' => $price,
+                    'quantity' => $quantity,
+                    'subtotal' => $subtotal,
+                ];
+
+                $total += $subtotal;
+            }
+
+            if ($total <= 0) {
+                throw ValidationException::withMessages([
+                    'total_amount' => 'Total transaksi harus lebih dari 0.',
+                ]);
+            }
+
+            $isPaid = $validated['payment_status'] === 'lunas';
+
+            $transaction = Transaction::create([
+                'patient_id' => $patientId,
+                'medical_record_id' => $medicalRecordId,
+                'user_id' => $user->id,
+                'total_amount' => round($total, 2),
+                'payment_status' => $validated['payment_status'],
+                'paid_at' => $isPaid ? now() : null,
+                'paid_by' => $isPaid ? $user->id : null,
+                'notes' => $validated['notes'] ?? null,
+            ]);
+
+            $transaction->details()->createMany($details);
+
+            return $transaction;
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Transaksi berhasil disimpan.',
+            'data' => $transaction->fresh()->load([
+                'details.service',
+                'patient.owner',
+                'user',
+                'payer',
+            ]),
+        ], 201);
+    }
+
+    /**
+     * Melunasi transaksi yang masih berstatus "belum".
+     */
+    public function pay(Request $request, Transaction $transaction)
+    {
+        $user = $request->user();
+
+        $paid = DB::transaction(function () use ($transaction, $user) {
+            $locked = Transaction::whereKey($transaction->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($locked->payment_status === 'lunas') {
+                throw ValidationException::withMessages([
+                    'payment_status' => 'Transaksi sudah lunas.',
+                ]);
+            }
+
+            $locked->update([
+                'payment_status' => 'lunas',
+                'paid_at' => now(),
+                'paid_by' => $user->id,
+            ]);
+
+            return $locked;
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Transaksi berhasil dilunasi.',
+            'data' => $paid->fresh()->load([
+                'details.service',
+                'patient.owner',
+                'user',
+                'payer',
+            ]),
+        ]);
+    }
+
+    /**
+     * Memastikan rekam medis yang dikirim benar milik pasien terkait.
+     * Rekam medis berada di EMR Service sehingga dicek lewat HTTP.
+     */
+    private function ensureMedicalRecordBelongsToPatient(
+        Request $request,
+        int $patientId,
+        int $medicalRecordId
+    ): void {
+        $baseUrl = rtrim((string) config('services.emr.url'), '/');
+        $headers = ['Accept' => 'application/json'];
+
+        if ($authorization = $request->header('Authorization')) {
+            $headers['Authorization'] = $authorization;
+        }
+
+        try {
+            $response = Http::timeout(5)
+                ->withHeaders($headers)
+                ->get("{$baseUrl}/patients/{$patientId}/medical-records");
+        } catch (ConnectionException $e) {
+            $this->throwEmrUnavailable();
+        }
+
+        if (! $response->successful()) {
+            // EMR menjawab tapi rekam medis tidak ada untuk pasien tersebut.
+            if ($response->status() === 404) {
+                throw ValidationException::withMessages([
+                    'medical_record_id' => 'Rekam medis tidak ditemukan untuk pasien ini.',
+                ]);
+            }
+
+            $this->throwEmrUnavailable();
+        }
+
+        $timeline = $response->json('timeline', []);
+
+        $found = is_array($timeline) && collect($timeline)->contains(
+            fn ($record) => (int) ($record['id'] ?? 0) === $medicalRecordId
+        );
+
+        if (! $found) {
+            throw ValidationException::withMessages([
+                'medical_record_id' => 'Rekam medis tidak ditemukan untuk pasien ini.',
+            ]);
+        }
+    }
+
+    /**
+     * Mengembalikan 503 saat EMR Service tidak dapat diakses.
+     */
+    private function throwEmrUnavailable(): never
+    {
+        throw new HttpResponseException(
+            response()->json([
+                'success' => false,
+                'message' => 'Layanan rekam medis tidak tersedia',
+            ], 503)
+        );
+    }
+}

@@ -1,13 +1,12 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AuthController;
-use App\Http\Controllers\MedicineController;
+use App\Http\Controllers\HospitalizationController;
 use App\Http\Controllers\OwnerController;
 use App\Http\Controllers\PatientController;
-use App\Http\Controllers\PrescriptionController;
 use App\Http\Controllers\ServiceController;
-use App\Http\Controllers\HospitalizationController;
+use App\Http\Controllers\TransactionController;
+use Illuminate\Support\Facades\Route;
 
 // Public Routes
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
@@ -49,5 +48,13 @@ Route::middleware('auth:api')->group(function () {
         Route::get('/{id}', [HospitalizationController::class, 'show']);
         Route::post('/{id}/monitorings', [HospitalizationController::class, 'storeMonitoring']);
         Route::patch('/{id}/discharge', [HospitalizationController::class, 'discharge']);
+    });
+
+    // Transaksi pembayaran (US-1005) — hanya admin yang boleh membuat & melunasi.
+    Route::middleware('role:admin')->group(function () {
+        Route::get('/transactions', [TransactionController::class, 'index']);
+        Route::post('/transactions', [TransactionController::class, 'store']);
+        Route::get('/transactions/{transaction}', [TransactionController::class, 'show']);
+        Route::patch('/transactions/{transaction}/pay', [TransactionController::class, 'pay']);
     });
 });

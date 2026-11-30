@@ -74,6 +74,7 @@ function CustomDrawerContent(props: any) {
   const canAccessPemilik = user?.role === 'admin' || user?.role === 'manajer' || user?.role === 'paramedik';
   const canAccessPasien = user?.role === 'admin' || user?.role === 'manajer' || user?.role === 'dokter' || user?.role === 'paramedik' || user?.role === 'pemilik';
   const canAccessLayanan = user?.role === 'admin' || user?.role === 'manajer';
+  const canAccessKasir = user?.role === 'admin';
 
   return (
     <View style={{ flex: 1, backgroundColor: '#FFFFFF' }}>
@@ -92,6 +93,8 @@ function CustomDrawerContent(props: any) {
         {canAccessPemilik && <MenuItem title="Data Pemilik" icon="👤" path="/pemilik" />}
         {canAccessPasien && <MenuItem title={user?.role === 'pemilik' ? "Hewan Saya" : "Data Pasien"} icon="🐶" path="/pasien" />}
         {canAccessLayanan && <MenuItem title="Master Layanan" icon="💉" path="/layanan" />}
+        {canAccessKasir && <MenuItem title="Kasir / Transaksi" icon="🧾" path="/pos" />}
+        {canAccessKasir && <MenuItem title="Transaksi Belum Lunas" icon="💳" path="/transaksi-belum-lunas" />}
         <MenuItem title="Profil Saya" icon="⚙️" path="/profil" />
       </ScrollView>
 

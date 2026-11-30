@@ -35,4 +35,9 @@ return [
         ],
     ],
 
+    // Alamat EMR Service (FastAPI) yang dipakai untuk validasi rekam medis transaksi.
+    'emr' => [
+        'url' => env('EMR_SERVICE_URL', 'http://localhost:8080/api/emr'),
+    ],
+
 ];

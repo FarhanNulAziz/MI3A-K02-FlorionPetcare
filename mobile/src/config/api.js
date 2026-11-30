@@ -14,6 +14,7 @@ export const ENDPOINTS = {
   EMR_SOAP: `${GATEWAY_URL}/emr/medical-records`,
   EMR_TIMELINE: (patientId) =>
     `${GATEWAY_URL}/emr/patients/${patientId}/medical-records`,
+  TRANSACTIONS: `${GATEWAY_URL}/transactions`,
   MASTER_MEDICINES: `${GATEWAY_URL}/pharmacy/master/medicines`,
   MASTER_TREATMENTS: `${GATEWAY_URL}/pharmacy/master/treatments`,
   PRESCRIPTIONS: `${GATEWAY_URL}/pharmacy/prescriptions`,
