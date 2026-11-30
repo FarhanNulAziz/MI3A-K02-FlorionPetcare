@@ -447,8 +447,8 @@ export default function PrescriptionFormScreen() {
       ) {
         return `Jumlah ${item.medicine.name} harus antara 1 dan ${item.medicine.stock}.`;
       }
-      if (!item.dosageRule.trim()) {
-        return `Aturan pakai untuk ${item.medicine.name} wajib diisi.`;
+      if (!item.dosageRule.trim() || item.dosageRule.trim().length < 3) {
+        return `Aturan pakai untuk ${item.medicine.name} minimal 3 karakter.`;
       }
     }
 

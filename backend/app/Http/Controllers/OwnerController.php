@@ -5,8 +5,11 @@ namespace App\Http\Controllers;
 use App\Models\Owner;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Database\QueryException;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class OwnerController extends Controller
 {
@@ -31,21 +34,32 @@ class OwnerController extends Controller
         $validated = $request->validate([
             'name'    => 'required|string|max:100',
             'phone'   => 'required|string|max:20',
-            'email'   => 'required|email|max:100',
+            'email'   => ['required', 'email', 'max:100', Rule::unique('owners', 'email')],
             'address' => 'required|string',
         ]);
 
-        $owner = Owner::create($validated);
+        $existingUser = User::where('email', $validated['email'])->first();
+        if ($existingUser && $existingUser->role !== 'pemilik') {
+            throw ValidationException::withMessages([
+                'email' => ['Email ini sudah terdaftar sebagai akun staf klinik.'],
+            ]);
+        }
 
-        User::firstOrCreate(
-            ['email' => $owner->email],
-            [
-                'name'      => $owner->name,
-                'password'  => Hash::make('pemilik123'),
-                'role'      => 'pemilik',
-                'is_active' => true,
-            ]
-        );
+        $owner = DB::transaction(function () use ($validated) {
+            $owner = Owner::create($validated);
+
+            User::firstOrCreate(
+                ['email' => $owner->email],
+                [
+                    'name'      => $owner->name,
+                    'password'  => Hash::make('pemilik123'),
+                    'role'      => 'pemilik',
+                    'is_active' => true,
+                ]
+            );
+
+            return $owner;
+        });
 
         return response()->json([
             'success' => true,
@@ -67,27 +81,36 @@ class OwnerController extends Controller
         $validated = $request->validate([
             'name'    => 'required|string|max:100',
             'phone'   => 'required|string|max:20',
-            'email'   => 'required|email|max:100',
+            'email'   => ['required', 'email', 'max:100', Rule::unique('owners', 'email')->ignore($owner->id)],
             'address' => 'required|string',
         ]);
 
         $oldEmail = $owner->email;
-        $owner->update($validated);
-
-        if ($oldEmail !== $owner->email) {
-            $user = User::where('email', $oldEmail)->first();
-            if ($user) {
-                $user->update([
-                    'email' => $owner->email,
-                    'name'  => $owner->name
+        if ($oldEmail !== $validated['email']) {
+            $conflictUser = User::where('email', $validated['email'])->first();
+            if ($conflictUser) {
+                throw ValidationException::withMessages([
+                    'email' => ['Email tersebut sudah digunakan oleh akun lain.'],
                 ]);
             }
         }
 
+        DB::transaction(function () use ($owner, $validated, $oldEmail) {
+            $owner->update($validated);
+
+            $user = User::where('email', $oldEmail)->where('role', 'pemilik')->first();
+            if ($user) {
+                $user->update([
+                    'email' => $owner->email,
+                    'name'  => $owner->name,
+                ]);
+            }
+        });
+
         return response()->json([
             'success' => true,
             'message' => 'Data pemilik berhasil diperbarui.',
-            'data'    => $owner,
+            'data'    => $owner->fresh(),
         ]);
     }
 
@@ -96,8 +119,11 @@ class OwnerController extends Controller
         $owner = Owner::findOrFail($id);
 
         try {
-            User::where('email', $owner->email)->delete();
-            $owner->delete();
+            DB::transaction(function () use ($owner) {
+                $email = $owner->email;
+                $owner->delete();
+                User::where('email', $email)->where('role', 'pemilik')->delete();
+            });
 
             return response()->json([
                 'success' => true,

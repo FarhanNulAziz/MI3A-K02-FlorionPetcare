@@ -1,6 +1,6 @@
-import { useEffect } from "react";
-import { Platform } from "react-native";
-import { Stack, usePathname } from "expo-router";
+import { useEffect } from 'react';
+import { Platform } from 'react-native';
+import { Stack, usePathname } from 'expo-router';
 
 export default function RootLayout() {
   const pathname = usePathname();
@@ -37,6 +37,8 @@ export default function RootLayout() {
         pageTitle = "Detail Pemilik | Florion Petcare";
       else if (pathname.includes("soap-form"))
         pageTitle = "Catat Diagnostik SOAP | Florion Petcare";
+      else if (pathname.includes("inpatient"))
+        pageTitle = "Rawat Inap | Florion Petcare";
       else if (pathname.includes("transaksi-belum-lunas"))
         pageTitle = "Transaksi Belum Lunas | Florion Petcare";
       else if (pathname.includes("pos"))
@@ -48,19 +50,17 @@ export default function RootLayout() {
   }, [pathname]);
 
   return (
-    <Stack>
-      <Stack.Screen name="index" options={{ headerShown: false }} />
+    <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="login" options={{ headerShown: false }} />
       <Stack.Screen name="register" options={{ headerShown: false }} />
-      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-
       <Stack.Screen name="patient-form" options={{ headerShown: false }} />
       <Stack.Screen name="owner-form" options={{ headerShown: false }} />
       <Stack.Screen name="service-form" options={{ headerShown: false }} />
       <Stack.Screen name="owner-detail" options={{ headerShown: false }} />
+      <Stack.Screen name="patient-detail" options={{ headerShown: false }} />
       <Stack.Screen name="soap-form" options={{ headerShown: false }} />
       <Stack.Screen name="prescription-form" options={{ headerShown: false }} />
-      <Stack.Screen name="patient-detail" options={{ headerShown: false }} />
       <Stack.Screen name="inpatient" options={{ headerShown: false }} />
       <Stack.Screen name="inpatient-form" options={{ headerShown: false }} />
       <Stack.Screen name="inpatient-detail" options={{ headerShown: false }} />

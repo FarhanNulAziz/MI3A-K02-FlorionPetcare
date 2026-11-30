@@ -1,12 +1,12 @@
-import api from '../config/api'; // Pastikan file api.js sudah ada
+﻿import api from '../config/api'; // Pastikan file api.js sudah ada
 import { saveSession, clearSession } from '../utils/storage';
 
-export const login = async (email, password) => {
+export const login = async (email, password, persistSession = true) => {
     // Request ke backend Laravel
     const response = await api.post('/login', { email, password });
 
-    // Jika sukses dan token diterima, simpan ke AsyncStorage
-    if (response.data.success && response.data.access_token) {
+    // Jika sukses dan token diterima, simpan ke AsyncStorage bila diminta
+    if (persistSession && response.data.success && response.data.access_token) {
         await saveSession(response.data.access_token, response.data.user);
     }
 
