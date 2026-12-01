@@ -18,18 +18,38 @@ class TransactionController extends Controller
      * Menampilkan daftar transaksi.
      *
      * Versi minimal US-1005; diperluas di US-1006 (filter tanggal/pasien).
+     * Perluasan US-1006: filter berdasarkan status pembayaran, tanggal mulai, tanggal akhir, dan nama pasien.
+     * Filter nama pasien akan mencari di nama pasien dan nama pemilik.
      */
     public function index(Request $request)
     {
         $query = Transaction::with(['patient.owner', 'details'])->latest();
-
         if ($request->filled('payment_status')) {
             $query->where('payment_status', $request->query('payment_status'));
         }
+        if ($request->filled('start_date')) {
+            $query->whereDate('created_at', '>=', $request->query('start_date'));
+        }
+        if ($request->filled('end_date')) {
+            $query->whereDate('created_at', '<=', $request->query('end_date'));
+        }
+        if ($request->filled('patient_name')) {
+            $search = trim((string) $request->query('patient_name'));
+            $query->whereHas('patient', function ($patientQuery) use ($search) {
+                $patientQuery->where('name', 'like', "%{$search}%")
+                    ->orWhereHas('owner', function ($ownerQuery) use ($search) {
+                        $ownerQuery->where('name', 'like', "%{$search}%");
+                    });
+            });
+        }
 
+        $transactions = $query->get();
         return response()->json([
             'success' => true,
-            'data' => $query->get(),
+            'message' => $transactions->isEmpty()
+                ? 'Belum ada transaksi'
+                : 'Riwayat transaksi berhasil diambil',
+            'data' => $transactions,
         ]);
     }
 
@@ -156,7 +176,7 @@ class TransactionController extends Controller
                     }
 
                     $price = round($item['price'], 2);
-                    $groupKey = "relative:{$service->id}:".number_format($price, 2, '.', '');
+                    $groupKey = "relative:{$service->id}:" . number_format($price, 2, '.', '');
                 }
 
                 if (! isset($groups[$groupKey])) {
@@ -303,7 +323,7 @@ class TransactionController extends Controller
         $timeline = $response->json('timeline', []);
 
         $found = is_array($timeline) && collect($timeline)->contains(
-            fn ($record) => (int) ($record['id'] ?? 0) === $medicalRecordId
+            fn($record) => (int) ($record['id'] ?? 0) === $medicalRecordId
         );
 
         if (! $found) {

@@ -15,16 +15,8 @@ export const ENDPOINTS = {
   PATIENTS: `${GATEWAY_URL}/patients`,
   SERVICES: `${GATEWAY_URL}/services`,
   EMR_SOAP: `${GATEWAY_URL}/emr/medical-records`,
-  EMR_SOAP: `${GATEWAY_URL}/emr/medical-records`,
   EMR_TIMELINE: (patientId) => `${GATEWAY_URL}/emr/patients/${patientId}/medical-records`,
   TRANSACTIONS: `${GATEWAY_URL}/transactions`,
-  MASTER_MEDICINES: `${GATEWAY_URL}/pharmacy/master/medicines`,
-  MASTER_TREATMENTS: `${GATEWAY_URL}/pharmacy/master/treatments`,
-  PRESCRIPTIONS: `${GATEWAY_URL}/pharmacy/prescriptions`,
-  HOSPITALIZATIONS: `${GATEWAY_URL}/inpatient/hospitalizations`,
-  DAILY_MONITORING: (hospId) => `${GATEWAY_URL}/inpatient/hospitalizations/${hospId}/monitorings`,
-};
-
   MASTER_MEDICINES: `${GATEWAY_URL}/pharmacy/master/medicines`,
   MASTER_TREATMENTS: `${GATEWAY_URL}/pharmacy/master/treatments`,
   PRESCRIPTIONS: `${GATEWAY_URL}/pharmacy/prescriptions`,

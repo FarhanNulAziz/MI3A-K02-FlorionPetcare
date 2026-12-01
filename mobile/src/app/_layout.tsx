@@ -43,6 +43,8 @@ export default function RootLayout() {
         pageTitle = "Transaksi Belum Lunas | Florion Petcare";
       else if (pathname.includes("pos"))
         pageTitle = "Kasir / Transaksi | Florion Petcare";
+      else if (pathname.includes("riwayat-transaksi"))
+        pageTitle = "Riwayat Transaksi | Florion Petcare";
 
       // Ubah judul di tab browser
       document.title = pageTitle;
