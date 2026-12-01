@@ -1,14 +1,39 @@
 import api, { ENDPOINTS } from "../config/api";
 
+// US-1006: Parameter filter transaksi.
+export interface TransactionFilterParams {
+  payment_status?: string;
+  start_date?: string;
+  end_date?: string;
+  patient_name?: string;
+}
+
 // US-1005: Simpan transaksi pembayaran baru.
 export const createTransaction = async (payload: any) => {
   const response = await api.post(ENDPOINTS.TRANSACTIONS, payload);
   return response.data;
 };
 
-// US-1005: Daftar transaksi (dipakai layar transaksi belum lunas).
-export const getTransactions = async ({ payment_status }: { payment_status?: string } = {}) => {
-  const params = payment_status ? { payment_status } : {};
+// US-1005 & US-1006: Daftar transaksi (mendukung filter status, tanggal, dan nama pasien).
+export const getTransactions = async ({
+  payment_status,
+  start_date,
+  end_date,
+  patient_name,
+}: TransactionFilterParams = {}) => {
+  const params: Record<string, string> = {};
+  if (payment_status?.trim()) {
+    params.payment_status = payment_status.trim();
+  }
+  if (start_date?.trim()) {
+    params.start_date = start_date.trim();
+  }
+  if (end_date?.trim()) {
+    params.end_date = end_date.trim();
+  }
+  if (patient_name?.trim()) {
+    params.patient_name = patient_name.trim();
+  }
   const response = await api.get(ENDPOINTS.TRANSACTIONS, { params });
   return response.data;
 };
