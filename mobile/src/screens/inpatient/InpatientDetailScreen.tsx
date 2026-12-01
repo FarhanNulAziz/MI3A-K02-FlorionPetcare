@@ -4,6 +4,7 @@ import {
   ActivityIndicator, SafeAreaView, Switch, Platform, Alert
 } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import {
   getHospitalizationDetail,
   addDailyMonitoring,
@@ -20,12 +21,20 @@ export default function InpatientDetailScreen() {
   const { id } = useLocalSearchParams();
   const hospId = Number(Array.isArray(id) ? id[0] : id);
 
+  const formatDateLocal = (d: Date) => {
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  };
+
   const [detail, setDetail] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
   // State Form Daily Monitoring
-  const [monitoringDate, setMonitoringDate] = useState(new Date().toISOString().split('T')[0]);
+  const [monitoringDate, setMonitoringDate] = useState(formatDateLocal(new Date()));
+  const [showMonitoringPicker, setShowMonitoringPicker] = useState(false);
   const [appetite, setAppetite] = useState('Baik / Lahap');
   const [pip, setPip] = useState('Normal');
   const [pup, setPup] = useState('Normal');
@@ -34,12 +43,11 @@ export default function InpatientDetailScreen() {
   const [notes, setNotes] = useState('');
 
   // State Discharge
-  const [dischargeDate, setDischargeDate] = useState(new Date().toISOString().split('T')[0]);
+  const [dischargeDate, setDischargeDate] = useState(formatDateLocal(new Date()));
+  const [showDischargePicker, setShowDischargePicker] = useState(false);
 
   const notify = (title: string, message: string) => {
-    if (Platform.OS === 'web') window.alert(`${title}
-
-${message}`);
+    if (Platform.OS === 'web') window.alert(`${title}\n\n${message}`);
     else Alert.alert(title, message);
   };
 
@@ -65,6 +73,20 @@ ${message}`);
       loadDetail();
     }, [loadDetail])
   );
+
+  const onChangeMonitoringDate = (_event: DateTimePickerEvent, selectedDate?: Date) => {
+    if (Platform.OS === 'android') setShowMonitoringPicker(false);
+    if (selectedDate) {
+      setMonitoringDate(formatDateLocal(selectedDate));
+    }
+  };
+
+  const onChangeDischargeDate = (_event: DateTimePickerEvent, selectedDate?: Date) => {
+    if (Platform.OS === 'android') setShowDischargePicker(false);
+    if (selectedDate) {
+      setDischargeDate(formatDateLocal(selectedDate));
+    }
+  };
 
   const handleAddMonitoring = async () => {
     setSubmitting(true);
@@ -96,8 +118,7 @@ ${message}`);
       const res = await dischargeInpatient(hospId, { discharge_date: dischargeDate });
       const bill = res.billing_summary;
       const summaryText = bill
-        ? `Lama rawat: ${bill.total_days} hari
-Total biaya inap: Rp ${Number(bill.total_cost).toLocaleString('id-ID')}`
+        ? `Lama rawat: ${bill.total_days} hari\nTotal biaya inap: Rp ${Number(bill.total_cost).toLocaleString('id-ID')}`
         : 'Pasien telah dipulangkan.';
       notify('Pasien Pulang (Discharge)', summaryText);
       loadDetail();
@@ -158,7 +179,39 @@ Total biaya inap: Rp ${Number(bill.total_cost).toLocaleString('id-ID')}`
             <Text style={styles.sectionTitle}>Catat Daily Monitoring</Text>
 
             <Text style={styles.label}>Tanggal Pemantauan</Text>
-            <TextInput style={styles.input} value={monitoringDate} onChangeText={setMonitoringDate} />
+            {Platform.OS === 'web' ? (
+              <input
+                type="date"
+                value={monitoringDate}
+                onChange={(e) => setMonitoringDate(e.target.value)}
+                style={{
+                  backgroundColor: '#FFFFFF',
+                  border: '1px solid #CBD5E1',
+                  borderRadius: 10,
+                  padding: 11,
+                  fontSize: 14,
+                  color: '#0F172A',
+                  fontFamily: 'inherit',
+                }}
+              />
+            ) : (
+              <>
+                <TouchableOpacity
+                  style={styles.input}
+                  onPress={() => setShowMonitoringPicker(true)}
+                >
+                  <Text style={{ fontSize: 14, color: '#0F172A' }}>📅 {monitoringDate}</Text>
+                </TouchableOpacity>
+                {showMonitoringPicker && (
+                  <DateTimePicker
+                    value={new Date(monitoringDate)}
+                    mode="date"
+                    display="default"
+                    onChange={onChangeMonitoringDate}
+                  />
+                )}
+              </>
+            )}
 
             <Text style={styles.label}>Nafsu Makan</Text>
             <View style={styles.chipRow}>
@@ -247,8 +300,40 @@ Total biaya inap: Rp ${Number(bill.total_cost).toLocaleString('id-ID')}`
         {isInpatient && (
           <View style={[styles.card, { borderColor: '#FECACA', backgroundColor: '#FEF2F2' }]}>
             <Text style={[styles.sectionTitle, { color: '#991B1B' }]}>Pulangkan Pasien (Discharge)</Text>
-            <Text style={styles.label}>Tanggal Pulang (YYYY-MM-DD)</Text>
-            <TextInput style={styles.input} value={dischargeDate} onChangeText={setDischargeDate} />
+            <Text style={styles.label}>Tanggal Pulang</Text>
+            {Platform.OS === 'web' ? (
+              <input
+                type="date"
+                value={dischargeDate}
+                onChange={(e) => setDischargeDate(e.target.value)}
+                style={{
+                  backgroundColor: '#FFFFFF',
+                  border: '1px solid #CBD5E1',
+                  borderRadius: 10,
+                  padding: 11,
+                  fontSize: 14,
+                  color: '#0F172A',
+                  fontFamily: 'inherit',
+                }}
+              />
+            ) : (
+              <>
+                <TouchableOpacity
+                  style={styles.input}
+                  onPress={() => setShowDischargePicker(true)}
+                >
+                  <Text style={{ fontSize: 14, color: '#0F172A' }}>📅 {dischargeDate}</Text>
+                </TouchableOpacity>
+                {showDischargePicker && (
+                  <DateTimePicker
+                    value={new Date(dischargeDate)}
+                    mode="date"
+                    display="default"
+                    onChange={onChangeDischargeDate}
+                  />
+                )}
+              </>
+            )}
             <TouchableOpacity style={styles.btnDanger} onPress={handleDischarge} disabled={submitting}>
               <Text style={styles.btnText}>Konfirmasi Pasien Pulang & Hitung Biaya</Text>
             </TouchableOpacity>
