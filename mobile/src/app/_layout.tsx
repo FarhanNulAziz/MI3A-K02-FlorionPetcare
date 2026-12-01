@@ -45,6 +45,8 @@ export default function RootLayout() {
         pageTitle = "Kasir / Transaksi | Florion Petcare";
       else if (pathname.includes("riwayat-transaksi"))
         pageTitle = "Riwayat Transaksi | Florion Petcare";
+      else if (pathname.includes("laporan-kunjungan"))
+        pageTitle = "Laporan Kunjungan | Florion Petcare";
 
       // Ubah judul di tab browser
       document.title = pageTitle;
@@ -68,6 +70,7 @@ export default function RootLayout() {
       <Stack.Screen name="inpatient-detail" options={{ headerShown: false }} />
       <Stack.Screen name="pos" options={{ headerShown: false }} />
       <Stack.Screen name="transaksi-belum-lunas" options={{ headerShown: false }} />
+      <Stack.Screen name="laporan-kunjungan" options={{ headerShown: false }} />
     </Stack>
   );
 }

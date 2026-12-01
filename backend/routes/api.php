@@ -7,6 +7,7 @@ use App\Http\Controllers\PatientController;
 use App\Http\Controllers\ServiceController;
 use App\Http\Controllers\TransactionController;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\ReportController;
 
 // Public Routes
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
@@ -58,4 +59,10 @@ Route::middleware('auth:api')->group(function () {
         Route::get('/transactions/{transaction}', [TransactionController::class, 'show']);
         Route::patch('/transactions/{transaction}/pay', [TransactionController::class, 'pay']);
     });
+
+    // Laporan kunjungan khusus Admin
+    Route::middleware('role:admin')->group(function () {
+        Route::get('/reports/visits', [ReportController::class, 'visits']);
+    });
+
 });

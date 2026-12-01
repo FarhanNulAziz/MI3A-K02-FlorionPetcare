@@ -83,6 +83,7 @@ function CustomDrawerContent(props: any) {
   const canAccessRawatInap = ['admin', 'manajer', 'dokter', 'paramedik'].includes(role);
   const canAccessLayanan = ['admin', 'manajer'].includes(role);
   const canAccessKasir = role === 'admin';
+  const canAccesLaporan = role === 'admin';
 
   return (
     <View style={{ flex: 1, backgroundColor: '#FFFFFF' }}>
@@ -113,6 +114,7 @@ function CustomDrawerContent(props: any) {
         {canAccessKasir && <MenuItem title="Kasir / Transaksi" icon={'\u{1F4B3}'} path="/pos" />}
         {canAccessKasir && <MenuItem title="Transaksi Belum Lunas" icon={'\u{1F9FE}'} path="/transaksi-belum-lunas" />}
         {canAccessKasir && <MenuItem title="Riwayat Transaksi" icon={'\u{1F4DC}'} path="/riwayat-transaksi" />}
+        {canAccesLaporan && <MenuItem title="Laporan Kunjungan" icon={'\u{1F4CA}'} path="/laporan-kunjungan"/>}
         <MenuItem title="Profil Saya" icon={'\u{2699}\u{FE0F}'} path="/profil" />
 
       </ScrollView>
@@ -193,6 +195,7 @@ export default function TabLayout() {
         <Drawer.Screen name="pasien" options={{ title: 'Data Pasien' }} />
         <Drawer.Screen name="layanan" options={{ title: 'Master Layanan' }} />
         <Drawer.Screen name="profil" options={{ title: 'Profil Saya' }} />
+        <Drawer.Screen name="laporan-kunjungan" options={{ title: 'Laporan Kunjungan' }} />
       </Drawer>
 
       <ProfileMenu
