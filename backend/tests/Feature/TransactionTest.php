@@ -518,6 +518,120 @@ class TransactionTest extends TestCase
         ]);
     }
 
+    public function test_index_dapat_difilter_berdasarkan_status_pembayaran(): void
+    {
+        $admin = $this->makeUser('admin', 'admin-index-status@florion.test');
+        $token = $this->login($admin->email);
+        $patient = $this->makePatient();
+        $service = $this->makeService('Grooming Uji', 50000);
+        $belum = $this->makeTransaction($patient, $admin, 'belum');
+        $lunas = $this->makeTransaction($patient, $admin, 'lunas');
+        TransactionDetail::create([
+            'transaction_id' => $lunas->id,
+            'service_id' => $service->id,
+            'service_name' => 'Grooming Uji',
+            'price' => 50000,
+            'quantity' => 1,
+            'subtotal' => 50000,
+        ]);
+
+        $this->getJson('/api/transactions?payment_status=belum', $this->headers($token))
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $belum->id)
+            ->assertJsonPath('data.0.payment_status', 'belum')
+            ->assertJsonPath('data.0.paid_by_name', null);
+
+        $this->getJson('/api/transactions?payment_status=lunas', $this->headers($token))
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $lunas->id)
+            ->assertJsonPath('data.0.payment_status', 'lunas')
+            ->assertJsonPath('data.0.paid_by_name', 'User admin')
+            ->assertJsonPath('data.0.patient.owner.name', 'Budi Santoso')
+            ->assertJsonCount(1, 'data.0.details');
+
+        $this->getJson('/api/transactions', $this->headers($token))
+            ->assertOk()
+            ->assertJsonCount(2, 'data');
+    }
+
+    public function test_index_filter_status_dapat_digabung_dengan_tanggal_dan_pasien(): void
+    {
+        $admin = $this->makeUser('admin', 'admin-index-gabungan@florion.test');
+        $token = $this->login($admin->email);
+
+        $owner = Owner::create([
+            'name' => 'Siti Aminah',
+            'address' => 'Jl. Mawar No. 5',
+            'phone' => '081298765432',
+            'email' => 'siti@example.com',
+        ]);
+        $patient = Patient::create([
+            'owner_id' => $owner->id,
+            'name' => 'Luna',
+            'species' => 'Anjing',
+            'gender' => 'Betina',
+            'age' => 3,
+            'weight' => 6.50,
+        ]);
+
+        $target = $this->makeTransaction($patient, $admin, 'belum');
+        $lama = $this->makeTransaction($this->makePatient('budi-lain@example.com'), $admin, 'belum');
+        Transaction::whereKey($lama->id)->update([
+            'created_at' => now()->subYear(),
+            'updated_at' => now()->subYear(),
+        ]);
+
+        $this->getJson(
+            '/api/transactions?payment_status=belum&start_date='.now()->toDateString().'&patient_name=Siti',
+            $this->headers($token)
+        )
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $target->id)
+            ->assertJsonPath('data.0.patient.name', 'Luna');
+    }
+
+    public function test_index_menolak_status_pembayaran_tidak_valid(): void
+    {
+        $admin = $this->makeUser('admin', 'admin-index-invalid@florion.test');
+        $token = $this->login($admin->email);
+        $this->makeTransaction($this->makePatient(), $admin, 'belum');
+
+        $this->getJson('/api/transactions?payment_status=menunggu', $this->headers($token))
+            ->assertStatus(422)
+            ->assertJsonPath('errors.payment_status.0', 'Status pembayaran harus lunas atau belum.');
+    }
+
+    public function test_show_menyertakan_informasi_pembayaran_dan_relasi(): void
+    {
+        $admin = $this->makeUser('admin', 'admin-show@florion.test');
+        $token = $this->login($admin->email);
+        $patient = $this->makePatient();
+        $service = $this->makeService('Grooming Uji', 50000);
+        $transaction = $this->makeTransaction($patient, $admin, 'lunas');
+        TransactionDetail::create([
+            'transaction_id' => $transaction->id,
+            'service_id' => $service->id,
+            'service_name' => 'Grooming Uji',
+            'price' => 50000,
+            'quantity' => 1,
+            'subtotal' => 50000,
+        ]);
+
+        $response = $this->getJson("/api/transactions/{$transaction->id}", $this->headers($token))
+            ->assertOk()
+            ->assertJsonPath('data.payment_status', 'lunas')
+            ->assertJsonPath('data.total_amount', '50000.00')
+            ->assertJsonPath('data.paid_by', $admin->id)
+            ->assertJsonPath('data.paid_by_name', 'User admin')
+            ->assertJsonPath('data.patient.owner.name', 'Budi Santoso')
+            ->assertJsonCount(1, 'data.details');
+
+        $this->assertNotNull($response->json('data.paid_at'));
+    }
+
     public function test_layanan_relatif_tanpa_price_mengembalikan_422(): void
     {
         $admin = $this->makeUser('admin', 'admin-relatif-kosong@florion.test');

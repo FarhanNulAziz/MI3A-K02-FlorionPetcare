@@ -39,8 +39,6 @@ export default function RootLayout() {
         pageTitle = "Catat Diagnostik SOAP | Florion Petcare";
       else if (pathname.includes("inpatient"))
         pageTitle = "Rawat Inap | Florion Petcare";
-      else if (pathname.includes("transaksi-belum-lunas"))
-        pageTitle = "Transaksi Belum Lunas | Florion Petcare";
       else if (pathname.includes("pos"))
         pageTitle = "Kasir / Transaksi | Florion Petcare";
       else if (pathname.includes("riwayat-transaksi"))
@@ -67,7 +65,6 @@ export default function RootLayout() {
       <Stack.Screen name="inpatient-form" options={{ headerShown: false }} />
       <Stack.Screen name="inpatient-detail" options={{ headerShown: false }} />
       <Stack.Screen name="pos" options={{ headerShown: false }} />
-      <Stack.Screen name="transaksi-belum-lunas" options={{ headerShown: false }} />
     </Stack>
   );
 }
