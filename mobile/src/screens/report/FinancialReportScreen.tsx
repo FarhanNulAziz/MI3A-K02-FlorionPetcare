@@ -364,12 +364,30 @@ export default function FinancialReportScreen() {
 
     try {
       if (Platform.OS === 'web') {
-        const printWin = window.open('', '_blank');
-        if (printWin) {
-          printWin.document.write(html);
-          printWin.document.close();
-          printWin.focus();
-          printWin.print();
+        const iframe = document.createElement('iframe');
+        iframe.style.position = 'fixed';
+        iframe.style.right = '0';
+        iframe.style.bottom = '0';
+        iframe.style.width = '0';
+        iframe.style.height = '0';
+        iframe.style.border = '0';
+        document.body.appendChild(iframe);
+
+        const doc = iframe.contentWindow?.document;
+        if (doc) {
+          doc.open();
+          doc.write(html);
+          doc.close();
+
+          setTimeout(() => {
+            iframe.contentWindow?.focus();
+            iframe.contentWindow?.print();
+            setTimeout(() => {
+              if (document.body.contains(iframe)) {
+                document.body.removeChild(iframe);
+              }
+            }, 1000);
+          }, 300);
         }
       } else {
         const { uri } = await Print.printToFileAsync({ html });
@@ -422,6 +440,7 @@ export default function FinancialReportScreen() {
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
+      URL.revokeObjectURL(url);
     } else {
       Alert.alert('Info', 'Ekspor Excel (CSV) tersedia langsung melalui browser web.');
     }
