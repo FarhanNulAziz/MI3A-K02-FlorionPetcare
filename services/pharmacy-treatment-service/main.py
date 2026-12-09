@@ -4,6 +4,7 @@ from typing import Optional
 
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
@@ -31,6 +32,17 @@ seed_master_data()
 EMR_SERVICE_URL = os.getenv("EMR_SERVICE_URL", "http://emr-service:8000")
 
 app = FastAPI(title="Florion Pharmacy & Treatment Service (US-2003)")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:8081",
+        "http://127.0.0.1:8081",
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 # ---------------------------------------------------------------------------
@@ -169,7 +181,7 @@ def _prescription_query(db: Session):
 def validate_medical_record(
     patient_id: int, medical_record_id: int, authorization: Optional[str]
 ) -> None:
-    """Pastikan medical_record_id ada di timeline EMR milik pasien."""
+    """Pastikan medical_record_id ada di data/timeline EMR milik pasien."""
     url = f"{EMR_SERVICE_URL}/patients/{patient_id}/medical-records"
     try:
         response = httpx.get(
@@ -194,9 +206,19 @@ def validate_medical_record(
             status_code=503, detail="Layanan rekam medis tidak tersedia"
         )
 
-    timeline = payload.get("timeline") or []
+    if isinstance(payload, list):
+        records = payload
+    elif isinstance(payload, dict):
+        records = payload.get("data")
+        if not isinstance(records, list):
+            records = payload.get("timeline") or []
+    else:
+        records = []
+
     record_ids = set()
-    for record in timeline:
+    for record in records:
+        if not isinstance(record, dict):
+            continue
         try:
             record_ids.add(int(record.get("id")))
         except (TypeError, ValueError):

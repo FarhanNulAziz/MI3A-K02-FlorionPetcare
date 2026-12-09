@@ -248,8 +248,14 @@ export default function PosScreen() {
 
     try {
       const res = await getPatientMedicalRecords(patientId);
-      const timeline = Array.isArray(res?.timeline) ? res.timeline : [];
-      setRecords(timeline);
+      const list = Array.isArray(res)
+        ? res
+        : Array.isArray(res?.data)
+          ? res.data
+          : Array.isArray(res?.timeline)
+            ? res.timeline
+            : [];
+      setRecords(list);
       setSelectedRecordId(null);
     } catch (error: any) {
       setRecordsError(error?.message || "Gagal memuat rekam medis pasien.");
@@ -997,7 +1003,6 @@ export default function PosScreen() {
               </View>
             </View>
 
-            {/* Refactor: modal sukses hanya punya "Selesai"; pelunasan kini ada di Riwayat Transaksi. */}
             <TouchableOpacity
               style={[styles.modalBtn, styles.modalBtnPrimary]}
               onPress={handleFinishSuccess}

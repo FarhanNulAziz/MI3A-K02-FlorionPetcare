@@ -197,12 +197,18 @@ export default function PrescriptionFormScreen() {
     setRecordsError('');
     try {
       const res = await getPatientMedicalRecords(pid);
-      const timeline = Array.isArray(res?.timeline) ? res.timeline : [];
-      setRecords(timeline);
-      if (timeline.length > 0) {
+      const list = Array.isArray(res)
+        ? res
+        : Array.isArray(res?.data)
+          ? res.data
+          : Array.isArray(res?.timeline)
+            ? res.timeline
+            : [];
+      setRecords(list);
+      if (list.length > 0) {
         setSelectedRecordId((prev) => {
-          const stillExists = prev !== null && timeline.some((r: any) => Number(r.id) === Number(prev));
-          return stillExists ? prev : Number(timeline[0].id);
+          const stillExists = prev !== null && list.some((r: any) => Number(r.id) === Number(prev));
+          return stillExists ? prev : Number(list[0].id);
         });
       } else {
         setSelectedRecordId(null);

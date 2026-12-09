@@ -1,60 +1,112 @@
+from __future__ import annotations
+
 import os
 from datetime import datetime
 from typing import Optional
 
-import jwt
-from fastapi import Depends, FastAPI, Header, HTTPException, status
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
-from sqlalchemy import Column, DateTime, Float, Integer, String, Text, create_engine, text
-from sqlalchemy.orm import Session, declarative_base, sessionmaker
+from pydantic import BaseModel, field_validator
+from sqlalchemy import Column, DateTime, Float, Integer, String, Text, create_engine
+from sqlalchemy.ext.declarative import declarative_base
+from sqlalchemy.orm import Session, sessionmaker
 
+# ==================== Konfigurasi Database ====================
 DATABASE_URL = os.getenv(
-    "DATABASE_URL",
-    "mysql+pymysql://root:root@db:3306/florion_petcare",
+    "DATABASE_URL", "mysql+pymysql://root:root@db:3306/florion_emr"
 )
-JWT_SECRET = os.getenv("JWT_SECRET", "florion_secret_key")
-JWT_ALGORITHM = os.getenv("JWT_ALGORITHM", "HS256")
 
 engine = create_engine(DATABASE_URL, pool_pre_ping=True)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
 
+# ==================== SQLAlchemy Models ====================
 class MedicalRecord(Base):
     __tablename__ = "medical_records"
 
-    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    id = Column(Integer, primary_key=True, index=True)
     patient_id = Column(Integer, nullable=False, index=True)
     doctor_id = Column(Integer, nullable=False)
-    doctor_name = Column(String(255), nullable=True)
-    temperature = Column(Float, nullable=True)
+    appointment_id = Column(Integer, nullable=True)
+    doctor_name = Column(String(100), nullable=False)
+    temperature = Column(Float, nullable=False)
     subjective = Column(Text, nullable=False)
     objective = Column(Text, nullable=False)
     assessment = Column(Text, nullable=False)
     plan = Column(Text, nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime, nullable=True, default=datetime.utcnow)
+    updated_at = Column(
+        DateTime, nullable=True, default=datetime.utcnow, onupdate=datetime.utcnow
+    )
 
 
 Base.metadata.create_all(bind=engine)
 
 
-def ensure_columns():
-    with engine.begin() as conn:
-        for ddl in [
-            "ALTER TABLE medical_records ADD COLUMN doctor_name VARCHAR(255) NULL",
-            "ALTER TABLE medical_records ADD COLUMN temperature FLOAT NULL",
-        ]:
-            try:
-                conn.execute(text(ddl))
-            except Exception:
-                pass
+# ==================== Dependency Database ====================
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
 
 
-ensure_columns()
+# ==================== Pydantic Schemas ====================
+class MedicalRecordCreate(BaseModel):
+    patient_id: int
+    doctor_id: Optional[int] = 0
+    appointment_id: Optional[int] = None
+    doctor_name: Optional[str] = "Dokter"
+    temperature: Optional[float] = 0.0
+    subjective: Optional[str] = "-"
+    objective: Optional[str] = "-"
+    assessment: Optional[str] = "-"
+    plan: Optional[str] = "-"
 
-app = FastAPI(title="Florion Petcare - EMR Service")
+    @field_validator("patient_id", "doctor_id", "appointment_id", mode="before")
+    @classmethod
+    def parse_int_fields(cls, v):
+        if v is None or v == "":
+            return None
+        return int(v)
+
+    @field_validator("temperature", mode="before")
+    @classmethod
+    def parse_temperature(cls, v):
+        if v is None or v == "":
+            return 0.0
+        return float(v)
+
+    @field_validator("doctor_name", "subjective", "objective", "assessment", "plan", mode="before")
+    @classmethod
+    def parse_text_fields(cls, v):
+        if v is None:
+            return None
+        return str(v)
+
+
+class MedicalRecordResponse(BaseModel):
+    id: int
+    patient_id: int
+    doctor_id: int
+    appointment_id: Optional[int] = None
+    doctor_name: str
+    temperature: float
+    subjective: str
+    objective: str
+    assessment: str
+    plan: str
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True
+
+
+# ==================== FastAPI App ====================
+app = FastAPI(title="Florion Petcare - EMR Service", version="1.0.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -65,139 +117,106 @@ app.add_middleware(
 )
 
 
-def get_db():
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
-
-
-def get_current_user(authorization: Optional[str] = Header(None)):
-    if not authorization or not authorization.startswith("Bearer "):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token tidak ditemukan",
-        )
-    token = authorization.split(" ", 1)[1].strip()
-    try:
-        payload = jwt.decode(
-            token,
-            JWT_SECRET,
-            algorithms=[JWT_ALGORITHM],
-            options={"verify_aud": False, "verify_iss": False, "verify_sub": False},
-        )
-        return payload
-    except jwt.ExpiredSignatureError:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token tidak valid atau kedaluwarsa",
-        )
-    except Exception:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token tidak valid atau kedaluwarsa",
-        )
-
-
-def require_clinical_staff(user: dict = Depends(get_current_user)):
-    role = str(user.get("role", "")).lower()
-    if role not in {"admin", "dokter", "paramedik"}:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Akses ditolak: hanya dokter, paramedik, atau admin.",
-        )
-    return user
-
-
-class SOAPCreateRequest(BaseModel):
-    patient_id: int
-    temperature: Optional[float] = Field(default=None, ge=30.0, le=45.0)
-    subjective: str = Field(..., min_length=1)
-    objective: str = Field(..., min_length=1)
-    assessment: str = Field(..., min_length=1)
-    plan: str = Field(..., min_length=1)
-
-
-def serialize_record(rec: MedicalRecord) -> dict:
-    return {
-        "id": rec.id,
-        "patient_id": rec.patient_id,
-        "doctor_id": rec.doctor_id,
-        "doctor_name": rec.doctor_name or "Dokter Klinik",
-        "temperature": rec.temperature,
-        "subjective": rec.subjective,
-        "objective": rec.objective,
-        "assessment": rec.assessment,
-        "plan": rec.plan,
-        "created_at": rec.created_at.isoformat() if rec.created_at else None,
-        "updated_at": rec.updated_at.isoformat() if rec.updated_at else None,
-    }
-
-
 @app.get("/health")
 def health_check():
     return {"status": "ok", "service": "emr-service"}
 
 
-@app.post("/medical-records", status_code=status.HTTP_201_CREATED)
-def create_medical_record(
-    payload: SOAPCreateRequest,
+@app.get("/medical-records")
+def get_all_medical_records(
+    start_date: Optional[str] = Query(None),
+    end_date: Optional[str] = Query(None),
+    patient_id: Optional[int] = None,
     db: Session = Depends(get_db),
-    user: dict = Depends(require_clinical_staff),
 ):
-    doctor_id = int(user.get("sub") or user.get("id") or 0)
-    doctor_name = user.get("name") or "Dokter Klinik"
+    query = db.query(MedicalRecord)
+
+    if patient_id is not None:
+        query = query.filter(MedicalRecord.patient_id == patient_id)
+
+    if start_date:
+        try:
+            start_dt = datetime.strptime(f"{start_date} 00:00:00", "%Y-%m-%d %H:%M:%S")
+            query = query.filter(MedicalRecord.created_at >= start_dt)
+        except ValueError:
+            raise HTTPException(
+                status_code=400, detail="Format start_date harus YYYY-MM-DD"
+            )
+
+    if end_date:
+        try:
+            end_dt = datetime.strptime(f"{end_date} 23:59:59", "%Y-%m-%d %H:%M:%S")
+            query = query.filter(MedicalRecord.created_at <= end_dt)
+        except ValueError:
+            raise HTTPException(
+                status_code=400, detail="Format end_date harus YYYY-MM-DD"
+            )
+
+    records = query.order_by(MedicalRecord.created_at.desc()).all()
+    data = [MedicalRecordResponse.model_validate(r).model_dump() for r in records]
+    return {"success": True, "data": data}
+
+
+@app.post("/medical-records", status_code=201)
+async def create_medical_record(
+    request: Request,
+    payload: MedicalRecordCreate,
+    db: Session = Depends(get_db),
+):
+    raw_body = {}
+    try:
+        body_json = await request.json()
+        if isinstance(body_json, dict):
+            raw_body = body_json
+    except Exception:
+        raw_body = {}
+
+    data = payload.model_dump()
+
+    doctor_name = (
+        data["doctor_name"].strip()
+        if isinstance(data.get("doctor_name"), str) and data["doctor_name"].strip()
+        else str(raw_body.get("doctor_name") or "Dokter")
+    )
 
     record = MedicalRecord(
-        patient_id=payload.patient_id,
-        doctor_id=doctor_id,
+        patient_id=data["patient_id"],
+        doctor_id=data["doctor_id"] if data["doctor_id"] is not None else 0,
+        appointment_id=data["appointment_id"],
         doctor_name=doctor_name,
-        temperature=payload.temperature,
-        subjective=payload.subjective.strip(),
-        objective=payload.objective.strip(),
-        assessment=payload.assessment.strip(),
-        plan=payload.plan.strip(),
+        temperature=data["temperature"] if data["temperature"] is not None else 0.0,
+        subjective=data["subjective"] if data["subjective"] else "-",
+        objective=data["objective"] if data["objective"] else "-",
+        assessment=data["assessment"] if data["assessment"] else "-",
+        plan=data["plan"] if data["plan"] else "-",
     )
     db.add(record)
     db.commit()
     db.refresh(record)
-
     return {
         "success": True,
-        "message": "Catatan SOAP berhasil disimpan",
-        "data": serialize_record(record),
+        "data": MedicalRecordResponse.model_validate(record).model_dump(),
     }
 
 
 @app.get("/patients/{patient_id}/medical-records")
-def get_patient_medical_records(
-    patient_id: int,
-    db: Session = Depends(get_db),
-    user: dict = Depends(require_clinical_staff),
-):
+def get_patient_medical_records(patient_id: int, db: Session = Depends(get_db)):
     records = (
         db.query(MedicalRecord)
         .filter(MedicalRecord.patient_id == patient_id)
-        .order_by(MedicalRecord.created_at.desc(), MedicalRecord.id.desc())
+        .order_by(MedicalRecord.created_at.desc())
         .all()
     )
-    timeline = [serialize_record(r) for r in records]
-    return {
-        "success": True,
-        "patient_id": patient_id,
-        "total": len(timeline),
-        "timeline": timeline,
-    }
+    data = [MedicalRecordResponse.model_validate(r).model_dump() for r in records]
+    return {"success": True, "data": data}
 
 
 @app.get("/medical-records/{record_id}")
-def get_medical_record_detail(
-    record_id: int,
-    db: Session = Depends(get_db),
-    user: dict = Depends(require_clinical_staff),
-):
+def get_medical_record_detail(record_id: int, db: Session = Depends(get_db)):
     record = db.query(MedicalRecord).filter(MedicalRecord.id == record_id).first()
     if not record:
         raise HTTPException(status_code=404, detail="Rekam medis tidak ditemukan")
-    return {"success": True, "data": serialize_record(record)}
+    return {
+        "success": True,
+        "data": MedicalRecordResponse.model_validate(record).model_dump(),
+    }

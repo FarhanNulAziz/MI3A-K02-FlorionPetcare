@@ -13,6 +13,9 @@ use Illuminate\Support\Facades\Route;
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
 Route::post('/register', [AuthController::class, 'register']);
 
+// Internal Auto-Billing Webhook (dari microservice Farmasi & Rawat Inap)
+Route::post('/internal/billing/auto-queue', [TransactionController::class, 'autoQueue']);
+
 // Protected Routes
 Route::middleware('auth:api')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
@@ -25,9 +28,18 @@ Route::middleware('auth:api')->group(function () {
         Route::apiResource('patients', PatientController::class);
     });
 
-    // Hanya Admin & Paramedik yang bisa kelola Pemilik
+    // Dokter juga butuh membaca daftar pemilik saat menambah/mengedit pasien
+    Route::middleware('role:admin,manajer,dokter,paramedik')->group(function () {
+        Route::get('/owners', [OwnerController::class, 'index']);
+        Route::get('/owners/{owner}', [OwnerController::class, 'show']);
+    });
+
+    // Hanya Admin, Manajer & Paramedik yang bisa tambah/ubah/hapus Pemilik
     Route::middleware('role:admin,manajer,paramedik')->group(function () {
-        Route::apiResource('owners', OwnerController::class);
+        Route::post('/owners', [OwnerController::class, 'store']);
+        Route::put('/owners/{owner}', [OwnerController::class, 'update']);
+        Route::patch('/owners/{owner}', [OwnerController::class, 'update']);
+        Route::delete('/owners/{owner}', [OwnerController::class, 'destroy']);
     });
 
     // Hanya Admin & Manajer yang bisa kelola Layanan
@@ -60,9 +72,10 @@ Route::middleware('auth:api')->group(function () {
         Route::patch('/transactions/{transaction}/pay', [TransactionController::class, 'pay']);
     });
 
-    // Laporan Kunjungan (US-4001) & Laporan Keuangan (US-4002) — diakses oleh Admin & Manajer
+    // Laporan Kunjungan, Log Aktivitas Login & Laporan Keuangan — diakses oleh Admin & Manajer
     Route::middleware('role:admin,manajer')->group(function () {
         Route::get('/reports/visits', [ReportController::class, 'visits']);
+        Route::get('/reports/login-logs', [ReportController::class, 'loginLogs']);
         Route::get('/reports/financial', [ReportController::class, 'financial']);
     });
 });

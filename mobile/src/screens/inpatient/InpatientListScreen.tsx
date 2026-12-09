@@ -23,8 +23,11 @@ export default function InpatientListScreen() {
         router.replace('/(tabs)');
         return;
       }
-      const res = await getHospitalizations(statusFilter);
-      setData(res.data || []);
+
+      const apiStatus = statusFilter === 'inpatient' ? 'admitted' : 'discharged';
+      const res = await getHospitalizations(apiStatus);
+      const list = Array.isArray(res) ? res : (Array.isArray(res?.data) ? res.data : []);
+      setData(list);
     } catch (error) {
       console.log('Gagal memuat data rawat inap:', error);
     } finally {
@@ -46,7 +49,7 @@ export default function InpatientListScreen() {
   };
 
   const renderItem = ({ item }: { item: any }) => {
-    const isInpatient = item.status === 'inpatient';
+    const isInpatient = item.status === 'admitted' || item.status === 'inpatient';
     return (
       <TouchableOpacity
         style={styles.card}
@@ -56,7 +59,7 @@ export default function InpatientListScreen() {
         <View style={styles.cardTop}>
           <View style={styles.cagePill}>
             <Text style={styles.cagePillLabel}>KANDANG</Text>
-            <Text style={styles.cagePillValue}>{item.cage_number}</Text>
+            <Text style={styles.cagePillValue}>{item.cage?.code || item.cage_number || `#${item.cage_id}`}</Text>
           </View>
           <View style={{ flex: 1, marginLeft: 12 }}>
             <Text style={styles.patientName}>{item.patient?.name || `Pasien #${item.patient_id}`}</Text>
@@ -74,8 +77,12 @@ export default function InpatientListScreen() {
         <View style={styles.cardDivider} />
 
         <View style={styles.cardBottom}>
-          <Text style={styles.metaText}>Masuk: <Text style={styles.metaBold}>{item.admission_date}</Text></Text>
-          <Text style={styles.priceText}>Rp {Number(item.package_price_per_day).toLocaleString('id-ID')}/hari</Text>
+          <Text style={styles.metaText}>
+            Masuk: <Text style={styles.metaBold}>{String(item.admission_date || '').slice(0, 10)}</Text>
+          </Text>
+          <Text style={styles.priceText}>
+            Rp {Number(item.cage?.daily_rate ?? item.package_price_per_day ?? 0).toLocaleString('id-ID')}/hari
+          </Text>
         </View>
       </TouchableOpacity>
     );

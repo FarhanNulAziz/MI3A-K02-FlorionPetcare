@@ -43,25 +43,25 @@ export default function PatientFormScreen() {
     const [alert, setAlert] = useState({ visible: false, title: '', message: '', type: 'info' as any, onConfirm: undefined as any });
 
     useEffect(() => {
-        const initData = async () => {
-            try {
-                const currentUser = await getUser();
-                setUser(currentUser || { role: 'admin' });
+          const initData = async () => {
+              try {
+                  const currentUser = await getUser();
+                  setUser(currentUser);
 
-                // Hanya fetch data pemilik jika yang login BUKAN pemilik
-                if (currentUser?.role !== 'pemilik') {
-                    const res = await api.get('/owners');
-                    if (res.data.success) setOwners(res.data.data);
-                }
-            } catch (error) {
-                console.log("Error init:", error);
-                setUser({ role: 'admin' });
-            } finally {
-                setLoading(false); // Selesai loading
-            }
-        };
-        initData();
-    }, []);
+                  if (currentUser && currentUser.role !== 'pemilik') {
+                      const res = await api.get('/owners');
+                      if (res.data.success) setOwners(res.data.data);
+                  }
+              } catch (error: any) {
+                  console.log("Error init:", error);
+                  const msg = error?.response?.data?.message || 'Gagal memuat daftar pemilik.';
+                  setAlert({ visible: true, title: 'Peringatan', message: msg, type: 'error', onConfirm: undefined });
+              } finally {
+                  setLoading(false);
+              }
+          };
+          initData();
+      }, []);
 
     const handleBack = () => {
         if (router.canGoBack()) router.back();

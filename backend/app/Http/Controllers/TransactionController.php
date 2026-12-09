@@ -343,10 +343,13 @@ class TransactionController extends Controller
             $this->throwEmrUnavailable();
         }
 
-        $timeline = $response->json('timeline', []);
+        $payload = $response->json();
+        $records = is_array($payload) && array_is_list($payload)
+            ? $payload
+            : ($response->json('data') ?? $response->json('timeline') ?? []);
 
-        $found = is_array($timeline) && collect($timeline)->contains(
-            fn ($record) => (int) ($record['id'] ?? 0) === $medicalRecordId
+        $found = is_array($records) && collect($records)->contains(
+            fn ($record) => is_array($record) && (int) ($record['id'] ?? 0) === $medicalRecordId
         );
 
         if (! $found) {

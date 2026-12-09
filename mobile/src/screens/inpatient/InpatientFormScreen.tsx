@@ -4,24 +4,84 @@ import {
   ActivityIndicator, SafeAreaView, KeyboardAvoidingView, Platform, Alert
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import api from '../../config/api';
 import { admitInpatient, getPatientsList } from '../../services/inpatientService';
 import { getUser } from '../../utils/storage';
 
 const STAFF_ROLES = ['admin', 'manajer', 'dokter', 'paramedik'];
 
-const PACKAGES = [
-  { price: '35000', title: 'Paket Standar', desc: 'Kandang standar, pakan harian, observasi rutin' },
-  { price: '50000', title: 'Paket Intensif', desc: 'Kandang luas, pakan khusus, pemantauan intensif' },
-];
+type CageItem = {
+  id: number;
+  code: string;
+  cage_type?: string;
+  daily_rate: number;
+  status: string;
+};
+
+const extractErrorMessage = (error: any, fallback = 'Gagal mendaftarkan rawat inap.'): string => {
+  const data = error?.response?.data;
+  const candidate = data?.detail ?? data?.message ?? error?.message;
+
+  if (typeof candidate === 'string' && candidate.trim()) {
+    return candidate.trim();
+  }
+
+  if (Array.isArray(candidate) && candidate.length > 0) {
+    const messages = candidate
+      .map((item) => {
+        if (typeof item === 'string') return item.trim();
+        if (item && typeof item === 'object') {
+          const field = Array.isArray(item.loc) && item.loc.length > 0
+            ? String(item.loc[item.loc.length - 1])
+            : '';
+          const text = typeof item.msg === 'string' && item.msg.trim()
+            ? item.msg.trim()
+            : typeof item.message === 'string' && item.message.trim()
+              ? item.message.trim()
+              : '';
+          if (field && text) return `${field}: ${text}`;
+          if (text) return text;
+        }
+        return '';
+      })
+      .filter(Boolean);
+    if (messages.length > 0) return messages.join(', ');
+  }
+
+  if (candidate && typeof candidate === 'object') {
+    if (typeof candidate.msg === 'string' && candidate.msg.trim()) {
+      return candidate.msg.trim();
+    }
+    if (typeof candidate.message === 'string' && candidate.message.trim()) {
+      return candidate.message.trim();
+    }
+    try {
+      return JSON.stringify(candidate);
+    } catch {
+      return fallback;
+    }
+  }
+
+  if (!error?.response) {
+    return 'Tidak dapat terhubung ke server, periksa koneksi/IP gateway.';
+  }
+
+  return fallback;
+};
 
 export default function InpatientFormScreen() {
   const router = useRouter();
   const [patients, setPatients] = useState<any[]>([]);
   const [selectedPatientId, setSelectedPatientId] = useState<number | null>(null);
-  const [packagePrice, setPackagePrice] = useState('35000');
-  const [cageNumber, setCageNumber] = useState('');
-  const [admissionDate, setAdmissionDate] = useState(new Date().toISOString().split('T')[0]);
+
+  const [cages, setCages] = useState<CageItem[]>([]);
+  const [selectedCageId, setSelectedCageId] = useState<number | null>(null);
+
+  const [diagnosis, setDiagnosis] = useState('');
+  const [notes, setNotes] = useState('');
+
   const [loadingPatients, setLoadingPatients] = useState(true);
+  const [loadingCages, setLoadingCages] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
   const notify = (title: string, message: string, onDone?: () => void) => {
@@ -34,46 +94,64 @@ export default function InpatientFormScreen() {
   };
 
   useEffect(() => {
-    const loadPatients = async () => {
+    const loadInitialData = async () => {
       try {
         const user = await getUser();
         if (!STAFF_ROLES.includes(String(user?.role || '').toLowerCase())) {
           router.replace('/(tabs)');
           return;
         }
-        const res = await getPatientsList();
-        const list = res.data || res || [];
-        setPatients(Array.isArray(list) ? list : []);
+
+        const [patientRes, cageRes] = await Promise.all([
+          getPatientsList(),
+          api.get('/inpatient/cages'),
+        ]);
+
+        const patientList = patientRes?.data || patientRes || [];
+        setPatients(Array.isArray(patientList) ? patientList : []);
+
+        const cageList = cageRes?.data?.data || cageRes?.data || [];
+        const availableCages = Array.isArray(cageList)
+          ? cageList.filter((c: CageItem) => c.status === 'available')
+          : [];
+        setCages(availableCages);
+        if (availableCages.length > 0) {
+          setSelectedCageId(availableCages[0].id);
+        }
       } catch {
-        notify('Peringatan', 'Gagal memuat daftar pasien dari server.');
+        notify('Peringatan', 'Gagal memuat data pasien atau kandang dari server.');
       } finally {
         setLoadingPatients(false);
+        setLoadingCages(false);
       }
     };
-    loadPatients();
+    loadInitialData();
   }, [router]);
 
   const handleSubmit = async () => {
-    if (!selectedPatientId || !cageNumber.trim() || !admissionDate.trim() || !packagePrice) {
-      notify('Peringatan', 'Pilih pasien, paket rawat inap, dan nomor kandang terlebih dahulu.');
+    if (!selectedPatientId || !selectedCageId) {
+      notify('Peringatan', 'Pilih pasien dan kandang terlebih dahulu.');
       return;
     }
+
+    const selectedPatient = patients.find((p) => Number(p.id) === Number(selectedPatientId));
+    const ownerId = selectedPatient?.owner_id ?? selectedPatient?.owner?.id ?? null;
 
     setSubmitting(true);
     try {
       await admitInpatient({
         patient_id: selectedPatientId,
-        package_price_per_day: parseInt(packagePrice, 10),
-        cage_number: cageNumber.trim(),
-        admission_date: admissionDate.trim(),
+        owner_id: ownerId,
+        cage_id: selectedCageId,
+        diagnosis: diagnosis.trim() || null,
+        notes: notes.trim() || null,
       });
       notify('Berhasil', 'Pasien berhasil didaftarkan ke rawat inap.', () => {
         if (router.canGoBack()) router.back();
         else router.replace('/inpatient');
       });
     } catch (error: any) {
-      const msg = error?.response?.data?.detail || error?.response?.data?.message || 'Gagal mendaftarkan rawat inap.';
-      notify('Gagal', msg);
+      notify('Gagal', extractErrorMessage(error));
     } finally {
       setSubmitting(false);
     }
@@ -113,48 +191,62 @@ export default function InpatientFormScreen() {
             </ScrollView>
           )}
 
-          <Text style={styles.sectionLabel}>2. Pilih Paket Tarif Harian</Text>
-          <View style={styles.packageRow}>
-            {PACKAGES.map((pkg) => {
-              const active = packagePrice === pkg.price;
-              return (
-                <TouchableOpacity
-                  key={pkg.price}
-                  style={[styles.packageCard, active && styles.packageCardActive]}
-                  onPress={() => setPackagePrice(pkg.price)}
-                >
-                  <Text style={[styles.packageTitle, active && { color: '#0D9488' }]}>{pkg.title}</Text>
-                  <Text style={styles.packagePrice}>Rp {Number(pkg.price).toLocaleString('id-ID')}/hari</Text>
-                  <Text style={styles.packageDesc}>{pkg.desc}</Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
+          <Text style={styles.sectionLabel}>2. Pilih Kandang Tersedia</Text>
+          {loadingCages ? (
+            <ActivityIndicator color="#0D9488" style={{ marginVertical: 16 }} />
+          ) : cages.length === 0 ? (
+            <View style={styles.fieldCard}>
+              <Text style={styles.emptyCageText}>
+                Belum ada kandang berstatus tersedia. Tambahkan kandang terlebih dahulu melalui endpoint POST /inpatient/cages.
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.cageGrid}>
+              {cages.map((cage) => {
+                const active = selectedCageId === cage.id;
+                return (
+                  <TouchableOpacity
+                    key={cage.id}
+                    style={[styles.cageCard, active && styles.cageCardActive]}
+                    onPress={() => setSelectedCageId(cage.id)}
+                  >
+                    <Text style={[styles.cageCode, active && { color: '#0D9488' }]}>{cage.code}</Text>
+                    <Text style={styles.cageType}>{cage.cage_type || 'Standard'}</Text>
+                    <Text style={styles.cageRate}>
+                      Rp {Number(cage.daily_rate).toLocaleString('id-ID')}/hari
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          )}
 
           <View style={styles.fieldCard}>
-            <Text style={styles.inputLabel}>3. Nomor / Kode Kandang</Text>
+            <Text style={styles.inputLabel}>3. Diagnosis Awal (Opsional)</Text>
             <TextInput
               style={styles.input}
-              value={cageNumber}
-              onChangeText={setCageNumber}
-              placeholder="Contoh: KDG-01 atau VIP-A2"
+              value={diagnosis}
+              onChangeText={setDiagnosis}
+              placeholder="Contoh: Observasi pasca tindakan / dehidrasi"
               placeholderTextColor="#94A3B8"
             />
 
-            <Text style={[styles.inputLabel, { marginTop: 14 }]}>4. Tanggal Masuk (YYYY-MM-DD)</Text>
+            <Text style={[styles.inputLabel, { marginTop: 14 }]}>4. Catatan (Opsional)</Text>
             <TextInput
-              style={styles.input}
-              value={admissionDate}
-              onChangeText={setAdmissionDate}
-              placeholder="2026-11-26"
+              style={[styles.input, styles.textArea]}
+              value={notes}
+              onChangeText={setNotes}
+              placeholder="Catatan tambahan rawat inap..."
               placeholderTextColor="#94A3B8"
+              multiline
+              numberOfLines={3}
             />
           </View>
 
           <TouchableOpacity
-            style={[styles.submitBtn, submitting && { opacity: 0.6 }]}
+            style={[styles.submitBtn, (submitting || !selectedCageId) && { opacity: 0.6 }]}
             onPress={handleSubmit}
-            disabled={submitting}
+            disabled={submitting || !selectedCageId}
           >
             {submitting ? (
               <ActivityIndicator color="#FFFFFF" />
@@ -190,15 +282,16 @@ const styles = StyleSheet.create({
   patientChipNameActive: { color: '#FFFFFF' },
   patientChipSub: { fontSize: 12, color: '#64748B', marginTop: 3 },
 
-  packageRow: { flexDirection: 'row', gap: 12, marginBottom: 20 },
-  packageCard: {
-    flex: 1, backgroundColor: '#FFFFFF', borderRadius: 14, padding: 14,
+  cageGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 20 },
+  cageCard: {
+    minWidth: 145, flex: 1, backgroundColor: '#FFFFFF', borderRadius: 14, padding: 14,
     borderWidth: 1.5, borderColor: '#E2E8F0',
   },
-  packageCardActive: { borderColor: '#0D9488', backgroundColor: '#F0FDFA' },
-  packageTitle: { fontSize: 14, fontWeight: '800', color: '#334155' },
-  packagePrice: { fontSize: 15, fontWeight: '800', color: '#0F172A', marginVertical: 4 },
-  packageDesc: { fontSize: 11, color: '#64748B', lineHeight: 16 },
+  cageCardActive: { borderColor: '#0D9488', backgroundColor: '#F0FDFA' },
+  cageCode: { fontSize: 15, fontWeight: '800', color: '#0F172A' },
+  cageType: { fontSize: 12, color: '#64748B', marginTop: 2 },
+  cageRate: { fontSize: 14, fontWeight: '800', color: '#0D9488', marginTop: 6 },
+  emptyCageText: { fontSize: 13, color: '#64748B', lineHeight: 19 },
 
   fieldCard: {
     backgroundColor: '#FFFFFF', borderRadius: 14, padding: 16,
@@ -209,6 +302,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#CBD5E1',
     borderRadius: 10, padding: 12, fontSize: 14, color: '#0F172A',
   },
+  textArea: { minHeight: 76, textAlignVertical: 'top' },
   submitBtn: {
     backgroundColor: '#0D9488', paddingVertical: 16, borderRadius: 12, alignItems: 'center',
   },

@@ -6,6 +6,12 @@ export interface VisitReportParams {
   end_date: string;
 }
 
+export interface LoginLogParams {
+  start_date?: string;
+  end_date?: string;
+  role?: string;
+}
+
 // US-4001: Mengambil laporan kunjungan.
 export const getVisitReport = async ({
   start_date,
@@ -15,6 +21,23 @@ export const getVisitReport = async ({
     params: {
       start_date,
       end_date,
+    },
+  });
+
+  return response.data;
+};
+
+// Mengambil log aktivitas login (pemilik, dokter, paramedik, admin).
+export const getLoginLogs = async ({
+  start_date,
+  end_date,
+  role,
+}: LoginLogParams) => {
+  const response = await api.get("/reports/login-logs", {
+    params: {
+      start_date: start_date || undefined,
+      end_date: end_date || undefined,
+      role: role && role !== "semua" ? role : undefined,
     },
   });
 

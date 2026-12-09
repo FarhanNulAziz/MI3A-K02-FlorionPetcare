@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
+  Platform,
   RefreshControl,
   SafeAreaView,
   StyleSheet,
@@ -11,6 +12,7 @@ import {
   View,
 } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
+import DateTimePicker, { DateTimePickerEvent } from "@react-native-community/datetimepicker";
 
 import { getUser } from "../../utils/storage";
 import { formatRupiah } from "../../utils/currency";
@@ -33,7 +35,6 @@ type AlertState = {
   onConfirm?: (() => void) | undefined;
 };
 
-// Refactor: chip status baru (Semua / Belum Lunas / Lunas).
 type StatusFilter = "semua" | "belum" | "lunas";
 
 const STATUS_CHIPS: Array<{ value: StatusFilter; label: string }> = [
@@ -86,8 +87,9 @@ export default function TransactionHistoryScreen() {
 
   const [startDateInput, setStartDateInput] = useState("");
   const [endDateInput, setEndDateInput] = useState("");
+  const [showStartPicker, setShowStartPicker] = useState(false);
+  const [showEndPicker, setShowEndPicker] = useState(false);
   const [patientNameInput, setPatientNameInput] = useState("");
-  // Refactor: status dipilih lewat chip dan digabung dengan filter tanggal/pasien.
   const [statusInput, setStatusInput] = useState<StatusFilter>("semua");
   const [appliedFilters, setAppliedFilters] = useState<TransactionFilterParams>({});
 
@@ -105,6 +107,23 @@ export default function TransactionHistoryScreen() {
   });
 
   const isAllowed = role === "admin";
+
+  const formatDateValue = (d: Date) => {
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+  };
+
+  const onChangeStartDate = (_event: DateTimePickerEvent, selectedDate?: Date) => {
+    if (Platform.OS === "android") setShowStartPicker(false);
+    if (selectedDate) setStartDateInput(formatDateValue(selectedDate));
+  };
+
+  const onChangeEndDate = (_event: DateTimePickerEvent, selectedDate?: Date) => {
+    if (Platform.OS === "android") setShowEndPicker(false);
+    if (selectedDate) setEndDateInput(formatDateValue(selectedDate));
+  };
 
   const handleBack = useCallback(() => {
     if (router.canGoBack()) {
@@ -181,7 +200,6 @@ export default function TransactionHistoryScreen() {
     }, [roleChecked, role, appliedFilters, loadTransactions]),
   );
 
-  // Refactor: satu helper agar chip status dan tombol "Terapkan Filter" memakai filter yang sama.
   const buildFilters = useCallback(
     (status: StatusFilter = statusInput): TransactionFilterParams => ({
       start_date: startDateInput.trim() || undefined,
@@ -222,7 +240,6 @@ export default function TransactionHistoryScreen() {
     loadTransactions(appliedFilters, true);
   };
 
-  // Refactor: pelunasan dipindah ke Riwayat Transaksi (menggantikan layar lama).
   const confirmPay = (transaction: TransactionItem) => {
     setAlert({
       visible: true,
@@ -263,7 +280,6 @@ export default function TransactionHistoryScreen() {
     <View style={styles.filterCard}>
       <Text style={styles.filterTitle}>Filter Riwayat Transaksi</Text>
 
-      {/* Refactor: chip status bisa digabung dengan filter tanggal/pasien di bawah. */}
       <View style={styles.statusRow}>
         {STATUS_CHIPS.map((chip) => {
           const active = statusInput === chip.value;
@@ -293,22 +309,85 @@ export default function TransactionHistoryScreen() {
       />
 
       <View style={styles.dateRow}>
-        <TextInput
-          style={[styles.input, styles.dateInput]}
-          placeholder="Tanggal mulai (YYYY-MM-DD)"
-          placeholderTextColor="#9CA3AF"
-          value={startDateInput}
-          onChangeText={setStartDateInput}
-          autoCapitalize="none"
-        />
-        <TextInput
-          style={[styles.input, styles.dateInput]}
-          placeholder="Tanggal akhir (YYYY-MM-DD)"
-          placeholderTextColor="#9CA3AF"
-          value={endDateInput}
-          onChangeText={setEndDateInput}
-          autoCapitalize="none"
-        />
+        <View style={{ flex: 1 }}>
+          <Text style={styles.dateLabel}>Dari Tanggal</Text>
+          {Platform.OS === "web" ? (
+            <input
+              type="date"
+              value={startDateInput}
+              onChange={(e) => setStartDateInput(e.target.value)}
+              style={{
+                border: "1px solid #E5E7EB",
+                borderRadius: 10,
+                padding: "9px 12px",
+                fontSize: 13,
+                backgroundColor: "#FAFAFA",
+                color: "#111827",
+                fontFamily: "inherit",
+                marginBottom: 10,
+              }}
+            />
+          ) : (
+            <>
+              <TouchableOpacity
+                style={[styles.input, { justifyContent: "center" }]}
+                onPress={() => setShowStartPicker(true)}
+              >
+                <Text style={{ fontSize: 13, color: startDateInput ? "#111827" : "#9CA3AF" }}>
+                  📅 {startDateInput || "Pilih tanggal mulai"}
+                </Text>
+              </TouchableOpacity>
+              {showStartPicker && (
+                <DateTimePicker
+                  value={startDateInput ? new Date(startDateInput) : new Date()}
+                  mode="date"
+                  display="default"
+                  onChange={onChangeStartDate}
+                />
+              )}
+            </>
+          )}
+        </View>
+
+        <View style={{ flex: 1 }}>
+          <Text style={styles.dateLabel}>Sampai Tanggal</Text>
+          {Platform.OS === "web" ? (
+            <input
+              type="date"
+              value={endDateInput}
+              onChange={(e) => setEndDateInput(e.target.value)}
+              style={{
+                border: "1px solid #E5E7EB",
+                borderRadius: 10,
+                padding: "9px 12px",
+                fontSize: 13,
+                backgroundColor: "#FAFAFA",
+                color: "#111827",
+                fontFamily: "inherit",
+                marginBottom: 10,
+              }}
+            />
+          ) : (
+            <>
+              <TouchableOpacity
+                style={[styles.input, { justifyContent: "center" }]}
+                onPress={() => setShowEndPicker(true)}
+              >
+                <Text style={{ fontSize: 13, color: endDateInput ? "#111827" : "#9CA3AF" }}>
+                  📅 {endDateInput || "Pilih tanggal akhir"}
+                </Text>
+              </TouchableOpacity>
+              {showEndPicker && (
+                <DateTimePicker
+                  value={endDateInput ? new Date(endDateInput) : new Date()}
+                  mode="date"
+                  display="default"
+                  onChange={onChangeEndDate}
+                />
+              )}
+            </>
+          )}
+        </View>
       </View>
 
       <View style={styles.filterActions}>
@@ -417,7 +496,6 @@ export default function TransactionHistoryScreen() {
               ) : null}
             </View>
 
-            {/* Refactor: tombol pelunasan hanya tampil untuk admin pada transaksi belum. */}
             {!isPaid && isAllowed ? (
               <TouchableOpacity
                 style={styles.payBtn}
@@ -577,7 +655,6 @@ const styles = StyleSheet.create({
     color: "#111827",
     marginBottom: 10,
   },
-  // Refactor: gaya untuk chip filter status.
   statusRow: {
     flexDirection: "row",
     gap: 8,
@@ -615,8 +692,11 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: 10,
   },
-  dateInput: {
-    flex: 1,
+  dateLabel: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: "#6B7280",
+    marginBottom: 4,
   },
   filterActions: {
     flexDirection: "row",
@@ -747,7 +827,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: "#4B5563",
   },
-  // Refactor: gaya tombol pelunasan di dalam detail transaksi.
   payBtn: {
     marginTop: 14,
     paddingVertical: 11,

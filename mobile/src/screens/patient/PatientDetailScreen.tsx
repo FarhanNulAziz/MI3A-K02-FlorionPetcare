@@ -139,8 +139,16 @@ export default function PatientDetailScreen() {
         setLoadingTimeline(true);
         setTimelineError(null);
         const result = await getPatientMedicalRecords(patient.id);
-        const records = result.timeline || [];
-        records.sort((a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+        const rawRecords = Array.isArray(result)
+          ? result
+          : Array.isArray(result?.data)
+            ? result.data
+            : Array.isArray(result?.timeline)
+              ? result.timeline
+              : [];
+        const records = [...rawRecords].sort(
+          (a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+        );
         setTimeline(records);
       }
     } catch (err: any) {
