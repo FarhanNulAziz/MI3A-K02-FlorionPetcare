@@ -4,9 +4,9 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\HospitalizationController;
 use App\Http\Controllers\OwnerController;
 use App\Http\Controllers\PatientController;
+use App\Http\Controllers\ReportController;
 use App\Http\Controllers\ServiceController;
 use App\Http\Controllers\TransactionController;
-use App\Http\Controllers\ReportController;
 use Illuminate\Support\Facades\Route;
 
 // Public Routes
@@ -60,11 +60,9 @@ Route::middleware('auth:api')->group(function () {
         Route::patch('/transactions/{transaction}/pay', [TransactionController::class, 'pay']);
     });
 
-    // Laporan Keuangan (US-4002) — dapat diakses oleh Manajer & Admin
+    // Laporan Kunjungan (US-4001) & Laporan Keuangan (US-4002) — diakses oleh Admin & Manajer
     Route::middleware('role:admin,manajer')->group(function () {
+        Route::get('/reports/visits', [ReportController::class, 'visits']);
         Route::get('/reports/financial', [ReportController::class, 'financial']);
     });
 });
-
-
-
