@@ -18,6 +18,7 @@ export const ENDPOINTS = {
   EMR_TIMELINE: (patientId) => `${GATEWAY_URL}/emr/patients/${patientId}/medical-records`,
   TRANSACTIONS: `${GATEWAY_URL}/transactions`,
   REPORT_VISITS: `${GATEWAY_URL}/reports/visits`,
+  FINANCIAL_REPORT: `${GATEWAY_URL}/reports/financial`,
   MASTER_MEDICINES: `${GATEWAY_URL}/pharmacy/master/medicines`,
   MASTER_TREATMENTS: `${GATEWAY_URL}/pharmacy/master/treatments`,
   PRESCRIPTIONS: `${GATEWAY_URL}/pharmacy/prescriptions`,

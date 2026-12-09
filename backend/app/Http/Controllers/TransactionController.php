@@ -23,7 +23,14 @@ class TransactionController extends Controller
      */
     public function index(Request $request)
     {
-        $query = Transaction::with(['patient.owner', 'details'])->latest();
+        // Refactor US-1005/US-1006: filter status divalidasi agar nilai selain lunas/belum ditolak.
+        $request->validate([
+            'payment_status' => ['nullable', Rule::in(['lunas', 'belum'])],
+        ], [
+            'payment_status.in' => 'Status pembayaran harus lunas atau belum.',
+        ]);
+
+        $query = Transaction::with(['patient.owner', 'details', 'payer'])->latest();
         if ($request->filled('payment_status')) {
             $query->where('payment_status', $request->query('payment_status'));
         }
@@ -43,7 +50,11 @@ class TransactionController extends Controller
             });
         }
 
-        $transactions = $query->get();
+        // Refactor: sertakan nama pelunas pada tiap transaksi tanpa mengubah paid_by (ID).
+        $transactions = $query->get()->map(
+            fn (Transaction $transaction) => $this->withPayerName($transaction)
+        );
+
         return response()->json([
             'success' => true,
             'message' => $transactions->isEmpty()
@@ -62,12 +73,13 @@ class TransactionController extends Controller
     {
         return response()->json([
             'success' => true,
-            'data' => $transaction->load([
+            // Refactor: samakan field pembayaran dengan index (paid_by_name).
+            'data' => $this->withPayerName($transaction->load([
                 'patient.owner',
                 'details.service',
                 'user',
                 'payer',
-            ]),
+            ])),
         ]);
     }
 
@@ -176,7 +188,7 @@ class TransactionController extends Controller
                     }
 
                     $price = round($item['price'], 2);
-                    $groupKey = "relative:{$service->id}:" . number_format($price, 2, '.', '');
+                    $groupKey = "relative:{$service->id}:".number_format($price, 2, '.', '');
                 }
 
                 if (! isset($groups[$groupKey])) {
@@ -286,6 +298,17 @@ class TransactionController extends Controller
     }
 
     /**
+     * Menambahkan nama admin pelunas sebagai atribut turunan.
+     * paid_by tetap berupa ID agar response lama tidak berubah.
+     */
+    private function withPayerName(Transaction $transaction): Transaction
+    {
+        $transaction->setAttribute('paid_by_name', $transaction->payer?->name);
+
+        return $transaction;
+    }
+
+    /**
      * Memastikan rekam medis yang dikirim benar milik pasien terkait.
      * Rekam medis berada di EMR Service sehingga dicek lewat HTTP.
      */
@@ -323,7 +346,7 @@ class TransactionController extends Controller
         $timeline = $response->json('timeline', []);
 
         $found = is_array($timeline) && collect($timeline)->contains(
-            fn($record) => (int) ($record['id'] ?? 0) === $medicalRecordId
+            fn ($record) => (int) ($record['id'] ?? 0) === $medicalRecordId
         );
 
         if (! $found) {

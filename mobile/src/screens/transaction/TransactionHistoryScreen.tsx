@@ -17,6 +17,7 @@ import { formatRupiah } from "../../utils/currency";
 import {
   getTransactionErrorMessage,
   getTransactions,
+  payTransaction,
   TransactionFilterParams,
 } from "../../services/transactionService";
 import CustomAlert from "../../components/custom-alert";
@@ -32,6 +33,15 @@ type AlertState = {
   onConfirm?: (() => void) | undefined;
 };
 
+// Refactor: chip status baru (Semua / Belum Lunas / Lunas).
+type StatusFilter = "semua" | "belum" | "lunas";
+
+const STATUS_CHIPS: Array<{ value: StatusFilter; label: string }> = [
+  { value: "semua", label: "Semua" },
+  { value: "belum", label: "Belum Lunas" },
+  { value: "lunas", label: "Lunas" },
+];
+
 type TransactionDetailItem = {
   id: number;
   service_name: string;
@@ -45,6 +55,7 @@ type TransactionItem = {
   total_amount: number | string;
   payment_status: string;
   paid_at?: string | null;
+  paid_by_name?: string | null;
   notes?: string | null;
   created_at?: string | null;
   patient?: {
@@ -76,6 +87,8 @@ export default function TransactionHistoryScreen() {
   const [startDateInput, setStartDateInput] = useState("");
   const [endDateInput, setEndDateInput] = useState("");
   const [patientNameInput, setPatientNameInput] = useState("");
+  // Refactor: status dipilih lewat chip dan digabung dengan filter tanggal/pasien.
+  const [statusInput, setStatusInput] = useState<StatusFilter>("semua");
   const [appliedFilters, setAppliedFilters] = useState<TransactionFilterParams>({});
 
   const [transactions, setTransactions] = useState<TransactionItem[]>([]);
@@ -168,20 +181,39 @@ export default function TransactionHistoryScreen() {
     }, [roleChecked, role, appliedFilters, loadTransactions]),
   );
 
-  const handleApplyFilter = () => {
-    const nextFilters: TransactionFilterParams = {
+  // Refactor: satu helper agar chip status dan tombol "Terapkan Filter" memakai filter yang sama.
+  const buildFilters = useCallback(
+    (status: StatusFilter = statusInput): TransactionFilterParams => ({
       start_date: startDateInput.trim() || undefined,
       end_date: endDateInput.trim() || undefined,
       patient_name: patientNameInput.trim() || undefined,
-    };
-    setExpandedId(null);
-    setAppliedFilters(nextFilters);
+      payment_status: status === "semua" ? undefined : status,
+    }),
+    [endDateInput, patientNameInput, startDateInput, statusInput],
+  );
+
+  const applyFilters = useCallback(
+    (status: StatusFilter = statusInput) => {
+      setExpandedId(null);
+      setAppliedFilters(buildFilters(status));
+    },
+    [buildFilters, statusInput],
+  );
+
+  const handleApplyFilter = () => {
+    applyFilters();
+  };
+
+  const handleStatusChange = (status: StatusFilter) => {
+    setStatusInput(status);
+    applyFilters(status);
   };
 
   const handleResetFilter = () => {
     setStartDateInput("");
     setEndDateInput("");
     setPatientNameInput("");
+    setStatusInput("semua");
     setExpandedId(null);
     setAppliedFilters({});
   };
@@ -190,9 +222,65 @@ export default function TransactionHistoryScreen() {
     loadTransactions(appliedFilters, true);
   };
 
+  // Refactor: pelunasan dipindah ke Riwayat Transaksi (menggantikan layar lama).
+  const confirmPay = (transaction: TransactionItem) => {
+    setAlert({
+      visible: true,
+      title: "Konfirmasi Pelunasan",
+      message: `Tandai transaksi ${transaction.patient?.name || "pasien"} sebesar ${formatRupiah(
+        transaction.total_amount,
+      )} sebagai lunas?`,
+      type: "confirm",
+      loading: false,
+      onConfirm: async () => {
+        setAlert((prev) => ({ ...prev, loading: true }));
+
+        try {
+          await payTransaction(transaction.id);
+          setAlert({
+            visible: true,
+            title: "Sukses",
+            message: "Transaksi berhasil dilunasi.",
+            type: "success",
+            loading: false,
+          });
+        } catch (payError) {
+          setAlert({
+            visible: true,
+            title: "Gagal Melunasi",
+            message: getTransactionErrorMessage(payError),
+            type: "error",
+            loading: false,
+          });
+        }
+
+        await loadTransactions(appliedFilters, true);
+      },
+    });
+  };
+
   const renderFilterBar = () => (
     <View style={styles.filterCard}>
       <Text style={styles.filterTitle}>Filter Riwayat Transaksi</Text>
+
+      {/* Refactor: chip status bisa digabung dengan filter tanggal/pasien di bawah. */}
+      <View style={styles.statusRow}>
+        {STATUS_CHIPS.map((chip) => {
+          const active = statusInput === chip.value;
+          return (
+            <TouchableOpacity
+              key={chip.value}
+              style={[styles.chip, active && styles.chipActive]}
+              onPress={() => handleStatusChange(chip.value)}
+              activeOpacity={0.75}
+            >
+              <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                {chip.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
 
       <TextInput
         style={styles.input}
@@ -319,10 +407,26 @@ export default function TransactionHistoryScreen() {
                   Waktu Pelunasan: {formatDate(item.paid_at)}
                 </Text>
               ) : null}
+              {isPaid && item.paid_by_name ? (
+                <Text style={styles.metaText}>
+                  Dilunasi oleh: {item.paid_by_name}
+                </Text>
+              ) : null}
               {item.notes ? (
                 <Text style={styles.metaText}>Catatan: {item.notes}</Text>
               ) : null}
             </View>
+
+            {/* Refactor: tombol pelunasan hanya tampil untuk admin pada transaksi belum. */}
+            {!isPaid && isAllowed ? (
+              <TouchableOpacity
+                style={styles.payBtn}
+                onPress={() => confirmPay(item)}
+                activeOpacity={0.75}
+              >
+                <Text style={styles.payBtnText}>Tandai Lunas</Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
         ) : (
           <Text style={styles.expandHint}>Tap untuk melihat detail transaksi</Text>
@@ -473,6 +577,29 @@ const styles = StyleSheet.create({
     color: "#111827",
     marginBottom: 10,
   },
+  // Refactor: gaya untuk chip filter status.
+  statusRow: {
+    flexDirection: "row",
+    gap: 8,
+    marginBottom: 12,
+  },
+  chip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: "#F3F4F6",
+  },
+  chipActive: {
+    backgroundColor: "#0D9488",
+  },
+  chipText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#6B7280",
+  },
+  chipTextActive: {
+    color: "#FFFFFF",
+  },
   input: {
     borderWidth: 1,
     borderColor: "#E5E7EB",
@@ -619,6 +746,19 @@ const styles = StyleSheet.create({
   metaText: {
     fontSize: 12,
     color: "#4B5563",
+  },
+  // Refactor: gaya tombol pelunasan di dalam detail transaksi.
+  payBtn: {
+    marginTop: 14,
+    paddingVertical: 11,
+    borderRadius: 10,
+    backgroundColor: "#0D9488",
+    alignItems: "center",
+  },
+  payBtnText: {
+    color: "#FFFFFF",
+    fontSize: 13,
+    fontWeight: "800",
   },
   emptyIcon: { fontSize: 44, marginBottom: 12 },
   emptyTitle: {

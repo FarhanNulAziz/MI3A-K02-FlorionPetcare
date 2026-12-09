@@ -66,6 +66,7 @@ export default function Beranda() {
 
   const role = String(user?.role || '').toLowerCase();
   const canAccessInpatient = ['admin', 'manajer', 'dokter', 'paramedik'].includes(role);
+  const canAccessFinancialReport = ['admin', 'manajer'].includes(role);
 
   const chartData = role === 'pemilik'
     ? [{ label: 'Hewan Saya', value: stats.totalPasien, color: '#0D9488' }]
@@ -100,7 +101,7 @@ export default function Beranda() {
           </View>
         </LinearGradient>
 
-        {/* MENU CEPAT RAWAT INAP (US-2004, khusus staf klinik) */}
+       {/* MENU CEPAT RAWAT INAP (US-2004, khusus staf klinik) */}
         {canAccessInpatient && (
           <TouchableOpacity
             style={styles.quickActionCard}
@@ -116,6 +117,25 @@ export default function Beranda() {
               </View>
             </View>
             <Text style={styles.quickActionArrow}>→</Text>
+          </TouchableOpacity>
+        )}
+
+        {/* MENU CEPAT LAPORAN KEUANGAN (US-4002, khusus admin & manajer) */}
+        {canAccessFinancialReport && (
+          <TouchableOpacity
+            style={[styles.quickActionCard, { borderColor: '#DBEAFE' }]}
+            onPress={() => router.push('/laporan-keuangan')}
+          >
+            <View style={styles.quickActionLeft}>
+              <View style={[styles.quickActionIcon, { backgroundColor: '#DBEAFE' }]}>
+                <Text style={{ fontSize: 22 }}>📊</Text>
+              </View>
+              <View>
+                <Text style={styles.quickActionTitle}>Laporan Keuangan</Text>
+                <Text style={styles.quickActionSub}>Rekap pemasukan, grafik harian & detail transaksi</Text>
+              </View>
+            </View>
+            <Text style={[styles.quickActionArrow, { color: '#2563EB' }]}>→</Text>
           </TouchableOpacity>
         )}
 

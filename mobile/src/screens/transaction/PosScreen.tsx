@@ -21,7 +21,6 @@ import { getPatientMedicalRecords } from "../../services/emrService";
 import {
   createTransaction,
   getTransactionErrorMessage,
-  payTransaction,
 } from "../../services/transactionService";
 import CustomAlert from "../../components/custom-alert";
 
@@ -150,7 +149,6 @@ export default function PosScreen() {
   const [saving, setSaving] = useState(false);
 
   const [successTransaction, setSuccessTransaction] = useState<any>(null);
-  const [payingNow, setPayingNow] = useState(false);
 
   const isAllowed = role === "admin";
 
@@ -456,32 +454,6 @@ export default function PosScreen() {
       setModalError(getTransactionErrorMessage(error));
     } finally {
       setSaving(false);
-    }
-  };
-
-  const handlePayNow = async () => {
-    if (!successTransaction || payingNow) return;
-
-    setPayingNow(true);
-
-    try {
-      const res = await payTransaction(successTransaction.id);
-      setSuccessTransaction(res?.data ?? successTransaction);
-      setAlert({
-        visible: true,
-        title: "Sukses",
-        message: "Transaksi berhasil dilunasi.",
-        type: "success",
-      });
-    } catch (error) {
-      setAlert({
-        visible: true,
-        title: "Gagal Melunasi",
-        message: getTransactionErrorMessage(error),
-        type: "error",
-      });
-    } finally {
-      setPayingNow(false);
     }
   };
 
@@ -1015,37 +987,23 @@ export default function PosScreen() {
                   {formatRupiah(successTransaction?.total_amount)}
                 </Text>
               </View>
+              <View style={styles.summaryRow}>
+                <Text style={styles.summaryName}>Status</Text>
+                <Text style={styles.summaryPrice}>
+                  {successTransaction?.payment_status === "lunas"
+                    ? "Lunas"
+                    : "Belum Lunas"}
+                </Text>
+              </View>
             </View>
 
-            {successTransaction?.payment_status === "belum" ? (
-              <View style={styles.modalButtonRow}>
-                <TouchableOpacity
-                  style={[styles.modalBtn, styles.modalBtnGhost]}
-                  onPress={handleFinishSuccess}
-                  disabled={payingNow}
-                >
-                  <Text style={styles.modalBtnGhostText}>Selesai</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.modalBtn, styles.modalBtnPrimary]}
-                  onPress={handlePayNow}
-                  disabled={payingNow}
-                >
-                  {payingNow ? (
-                    <ActivityIndicator color="#FFFFFF" />
-                  ) : (
-                    <Text style={styles.modalBtnPrimaryText}>Lunasi sekarang</Text>
-                  )}
-                </TouchableOpacity>
-              </View>
-            ) : (
-              <TouchableOpacity
-                style={[styles.modalBtn, styles.modalBtnPrimary]}
-                onPress={handleFinishSuccess}
-              >
-                <Text style={styles.modalBtnPrimaryText}>Selesai</Text>
-              </TouchableOpacity>
-            )}
+            {/* Refactor: modal sukses hanya punya "Selesai"; pelunasan kini ada di Riwayat Transaksi. */}
+            <TouchableOpacity
+              style={[styles.modalBtn, styles.modalBtnPrimary]}
+              onPress={handleFinishSuccess}
+            >
+              <Text style={styles.modalBtnPrimaryText}>Selesai</Text>
+            </TouchableOpacity>
           </View>
         </View>
       </Modal>

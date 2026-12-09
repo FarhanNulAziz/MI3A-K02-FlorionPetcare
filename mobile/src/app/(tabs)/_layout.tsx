@@ -112,7 +112,6 @@ function CustomDrawerContent(props: any) {
         )}
         {canAccessLayanan && <MenuItem title="Master Layanan" icon={'\u{1F489}'} path="/layanan" />}
         {canAccessKasir && <MenuItem title="Kasir / Transaksi" icon={'\u{1F4B3}'} path="/pos" />}
-        {canAccessKasir && <MenuItem title="Transaksi Belum Lunas" icon={'\u{1F9FE}'} path="/transaksi-belum-lunas" />}
         {canAccessKasir && <MenuItem title="Riwayat Transaksi" icon={'\u{1F4DC}'} path="/riwayat-transaksi" />}
         {canAccesLaporan && <MenuItem title="Laporan Kunjungan" icon={'\u{1F4CA}'} path="/laporan-kunjungan"/>}
         <MenuItem title="Profil Saya" icon={'\u{2699}\u{FE0F}'} path="/profil" />
