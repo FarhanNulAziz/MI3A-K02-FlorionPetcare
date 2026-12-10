@@ -1,21 +1,33 @@
-import { Platform } from 'react-native';
-import axios from 'axios';
-import { getToken } from '../utils/storage';
+import axios from "axios";
+import { Platform } from "react-native";
+import { getToken } from "../utils/storage";
 
-const LAPTOP_IP = '192.168.56.1';
-const GATEWAY_URL = Platform.OS === 'web'
-  ? 'http://localhost:8080/api'
-  : `http://${LAPTOP_IP}:8080/api`;
+// Gunakan IP Wi-Fi laptop untuk HP fisik (Expo Go), dan localhost untuk Web
+const metroHost = Constants.expoConfig?.hostUri?.split(':')[0];
+const BASE_URL =
+  Platform.OS === "web"
+    ? "http://localhost:8080/api"
+    : "http://192.168.1.12:8080/api";
 
-export const API_BASE_URL = GATEWAY_URL;
+const GATEWAY_URL = BASE_URL;
+
+const api = axios.create({
+  baseURL: GATEWAY_URL,
+  timeout: 10000,
+  headers: {
+    Accept: "application/json",
+    "Content-Type": "application/json",
+  },
+});
 
 export const ENDPOINTS = {
-  AUTH: GATEWAY_URL,
-  OWNERS: `${GATEWAY_URL}/owners`,
-  PATIENTS: `${GATEWAY_URL}/patients`,
-  SERVICES: `${GATEWAY_URL}/services`,
-  EMR_SOAP: `${GATEWAY_URL}/emr/medical-records`,
-  EMR_TIMELINE: (patientId) => `${GATEWAY_URL}/emr/patients/${patientId}/medical-records`,
+  AUTH: BASE_URL,
+  OWNERS: `${BASE_URL}/owners`,
+  PATIENTS: `${BASE_URL}/patients`,
+  SERVICES: `${BASE_URL}/services`,
+  EMR_SOAP: `${BASE_URL}/emr/medical-records`,
+  EMR_TIMELINE: (patientId) =>
+    `${BASE_URL}/emr/patients/${patientId}/medical-records`,
   TRANSACTIONS: `${GATEWAY_URL}/transactions`,
   REPORT_VISITS: `${GATEWAY_URL}/reports/visits`,
   FINANCIAL_REPORT: `${GATEWAY_URL}/reports/financial`,
@@ -23,16 +35,9 @@ export const ENDPOINTS = {
   MASTER_TREATMENTS: `${GATEWAY_URL}/pharmacy/master/treatments`,
   PRESCRIPTIONS: `${GATEWAY_URL}/pharmacy/prescriptions`,
   HOSPITALIZATIONS: `${GATEWAY_URL}/inpatient/hospitalizations`,
-  DAILY_MONITORING: (hospId) => `${GATEWAY_URL}/inpatient/hospitalizations/${hospId}/monitorings`,
+  DAILY_MONITORING: (hospId) =>
+    `${GATEWAY_URL}/inpatient/hospitalizations/${hospId}/monitorings`,
 };
-
-const api = axios.create({
-  baseURL: GATEWAY_URL,
-  headers: {
-    'Content-Type': 'application/json',
-    Accept: 'application/json',
-  },
-});
 
 api.interceptors.request.use(async (config) => {
   const token = await getToken();

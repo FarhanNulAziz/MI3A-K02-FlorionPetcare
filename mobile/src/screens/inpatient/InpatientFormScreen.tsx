@@ -9,6 +9,7 @@ import { admitInpatient, getPatientsList } from '../../services/inpatientService
 import { getUser } from '../../utils/storage';
 
 const STAFF_ROLES = ['admin', 'manajer', 'dokter', 'paramedik'];
+const CAGE_ADMIN_ROLES = ['admin', 'manajer'];
 
 type CageItem = {
   id: number;
@@ -71,6 +72,7 @@ const extractErrorMessage = (error: any, fallback = 'Gagal mendaftarkan rawat in
 
 export default function InpatientFormScreen() {
   const router = useRouter();
+  const [role, setRole] = useState<string>('');
   const [patients, setPatients] = useState<any[]>([]);
   const [selectedPatientId, setSelectedPatientId] = useState<number | null>(null);
 
@@ -83,6 +85,8 @@ export default function InpatientFormScreen() {
   const [loadingPatients, setLoadingPatients] = useState(true);
   const [loadingCages, setLoadingCages] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+
+  const canManageCages = CAGE_ADMIN_ROLES.includes(role);
 
   const notify = (title: string, message: string, onDone?: () => void) => {
     if (Platform.OS === 'web') {
@@ -97,7 +101,10 @@ export default function InpatientFormScreen() {
     const loadInitialData = async () => {
       try {
         const user = await getUser();
-        if (!STAFF_ROLES.includes(String(user?.role || '').toLowerCase())) {
+        const userRole = String(user?.role || '').toLowerCase();
+        setRole(userRole);
+
+        if (!STAFF_ROLES.includes(userRole)) {
           router.replace('/(tabs)');
           return;
         }
@@ -197,7 +204,10 @@ export default function InpatientFormScreen() {
           ) : cages.length === 0 ? (
             <View style={styles.fieldCard}>
               <Text style={styles.emptyCageText}>
-                Belum ada kandang berstatus tersedia. Tambahkan kandang terlebih dahulu melalui endpoint POST /inpatient/cages.
+                Semua kandang sedang terisi atau belum ada kandang tersedia.
+                {canManageCages
+                  ? ' Silakan tambahkan kandang baru melalui tombol "+ Kandang" di halaman Rawat Inap.'
+                  : ' Silakan hubungi Admin/Manajer untuk menambahkan kapasitas kandang baru.'}
               </Text>
             </View>
           ) : (

@@ -47,8 +47,8 @@ Route::middleware('auth:api')->group(function () {
         Route::apiResource('services', ServiceController::class);
     });
 
-    // Riwayat medis hanya untuk Dokter dan Paramedik
-    Route::middleware('role:dokter,paramedik')->group(function () {
+    // Riwayat medis untuk Dokter, Paramedik, Admin & Manajer
+    Route::middleware('role:admin,manajer,dokter,paramedik')->group(function () {
         Route::get(
             '/patients/{patient}/medical-records',
             [PatientController::class, 'medicalRecords']

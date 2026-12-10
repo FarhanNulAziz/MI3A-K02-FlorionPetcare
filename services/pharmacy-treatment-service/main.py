@@ -24,21 +24,17 @@ from schemas import (
 )
 from seed import seed_master_data
 
-# Catatan: Base.metadata.create_all TIDAK mengubah tabel yang sudah ada.
-# Setelah perubahan skema, database dev perlu di-drop lalu service di-restart.
 Base.metadata.create_all(bind=engine)
 seed_master_data()
 
 EMR_SERVICE_URL = os.getenv("EMR_SERVICE_URL", "http://emr-service:8000")
+LARAVEL_API_URL = os.getenv("LARAVEL_API_URL", "http://host.docker.internal:8000/api")
 
 app = FastAPI(title="Florion Pharmacy & Treatment Service (US-2003)")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:8081",
-        "http://127.0.0.1:8081",
-    ],
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -167,6 +163,63 @@ def serialize_prescription(prescription: Prescription) -> dict:
         "treatments": treatments,
         "total": _normalize_total(total),
     }
+
+
+def push_prescription_to_cashier(data: dict) -> bool:
+    """Kirim tagihan resep & tindakan dokter ke antrean transaksi Admin Laravel."""
+    total_amount = float(data.get("total") or 0)
+    if total_amount <= 0:
+        return False
+
+    items = []
+    for med in data.get("medicines", []):
+        qty = int(med.get("quantity") or 1)
+        unit_price = float(med.get("unit_price") or 0)
+        items.append(
+            {
+                "item_type": "medicine",
+                "name": f"Obat: {med.get('medicine_name') or 'Obat'}",
+                "quantity": qty,
+                "unit_price": unit_price,
+                "subtotal": qty * unit_price,
+            }
+        )
+
+    for trx in data.get("treatments", []):
+        price = float(trx.get("price") or 0)
+        items.append(
+            {
+                "item_type": "treatment",
+                "name": f"Tindakan: {trx.get('custom_name') or trx.get('treatment_name') or 'Tindakan'}",
+                "quantity": 1,
+                "unit_price": price,
+                "subtotal": price,
+            }
+        )
+
+    payload = {
+        "source": "pharmacy",
+        "reference_id": data["id"],
+        "patient_id": data["patient_id"],
+        "medical_record_id": data.get("medical_record_id"),
+        "description": f"Resep & Tindakan #{data['id']} ({data.get('doctor_name') or 'Dokter'})",
+        "total_amount": total_amount,
+        "items": items,
+    }
+
+    try:
+        res = httpx.post(
+            f"{LARAVEL_API_URL}/internal/billing/auto-queue",
+            json=payload,
+            headers={"Accept": "application/json", "Content-Type": "application/json"},
+            timeout=5.0,
+        )
+        if res.status_code not in (200, 201):
+            print(f"[WARN] Auto-queue pharmacy ({res.status_code}): {res.text}")
+        return res.status_code in (200, 201)
+    except Exception as exc:
+        print(f"[WARN] Gagal kirim tagihan resep #{data['id']} ke kasir: {exc}")
+        return False
 
 
 def _prescription_query(db: Session):
@@ -362,7 +415,6 @@ def create_prescription(
     )
 
     try:
-        # --- Validasi obat ---------------------------------------------------
         medicine_rows = []
         seen_medicines = set()
         for medicine_input in payload.medicines:
@@ -399,7 +451,6 @@ def create_prescription(
                 )
             medicine_rows.append((medicine_input, medicine))
 
-        # --- Validasi tindakan ----------------------------------------------
         treatment_rows = []
         seen_treatments = set()
         for treatment_input in payload.treatments:
@@ -447,7 +498,6 @@ def create_prescription(
                         detail=f"Tindakan {treatment.name} dipilih lebih dari sekali",
                     )
                 seen_treatments.add(treatment.id)
-                # custom_name diabaikan untuk tindakan non-relatif.
                 custom_name = None
 
                 if treatment.price_min is None or treatment.price_max is None:
@@ -457,7 +507,6 @@ def create_prescription(
                     )
 
                 if treatment.price_min == treatment.price_max:
-                    # Tarif tetap: boleh kosong, kalau diisi harus sama.
                     if price is None:
                         price = treatment.price_min
                     elif float(price) != float(treatment.price_min):
@@ -469,7 +518,6 @@ def create_prescription(
                             ),
                         )
                 else:
-                    # Tarif rentang: wajib dan inklusif.
                     if price is None:
                         raise HTTPException(
                             status_code=422,
@@ -509,7 +557,6 @@ def create_prescription(
                 if consent_given and treatment_input.consent_by
                 else None
             )
-            # consent_at selalu dari server, nilai client diabaikan.
             consent_at = datetime.utcnow() if consent_given else None
 
             treatment_rows.append(
@@ -524,7 +571,6 @@ def create_prescription(
                 )
             )
 
-        # --- Simpan dalam satu transaksi ------------------------------------
         prescription = Prescription(
             medical_record_id=payload.medical_record_id,
             patient_id=payload.patient_id,
@@ -573,11 +619,14 @@ def create_prescription(
         db.commit()
         db.refresh(prescription)
         data = serialize_prescription(prescription)
+        pushed_to_cashier = push_prescription_to_cashier(data)
+
         return {
             "message": (
                 "Resep & tindakan medis tersimpan, stok obat telah diperbarui"
             ),
             "prescription_id": prescription.id,
+            "pushed_to_cashier": pushed_to_cashier,
             "data": data,
         }
 
@@ -651,7 +700,6 @@ def delete_prescription(
         raise HTTPException(status_code=404, detail="Resep tidak ditemukan")
 
     try:
-        # Kembalikan stok obat sebelum baris resep dihapus.
         for item in prescription.items:
             medicine = (
                 db.query(Medicine)

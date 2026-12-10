@@ -53,6 +53,7 @@ type Treatment = {
 type SelectedMedicine = {
   medicine: Medicine;
   quantity: number;
+  quantityInput: string;
   dosageRule: string;
   mustFinish: boolean;
 };
@@ -233,10 +234,12 @@ export default function PrescriptionFormScreen() {
         prev.map((item) => {
           const fresh = list.find((medicine: Medicine) => medicine.id === item.medicine.id);
           if (!fresh) return item;
+          const clamped = Math.min(Math.max(1, item.quantity), Math.max(1, fresh.stock));
           return {
             ...item,
             medicine: fresh,
-            quantity: Math.min(item.quantity, Math.max(1, fresh.stock)),
+            quantity: clamped,
+            quantityInput: String(clamped),
           };
         }),
       );
@@ -355,7 +358,10 @@ export default function PrescriptionFormScreen() {
     if (medicine.stock <= 0) return;
     setSelectedMedicines((prev) => {
       if (prev.some((item) => item.medicine.id === medicine.id)) return prev;
-      return [...prev, { medicine, quantity: 1, dosageRule: '', mustFinish: false }];
+      return [
+        ...prev,
+        { medicine, quantity: 1, quantityInput: '1', dosageRule: '', mustFinish: false },
+      ];
     });
   };
 
@@ -365,12 +371,28 @@ export default function PrescriptionFormScreen() {
     );
   };
 
+  const handleQuantityText = (id: number, text: string) => {
+    const digitsOnly = text.replace(/[^0-9]/g, '');
+    setSelectedMedicines((prev) =>
+      prev.map((item) => {
+        if (item.medicine.id !== id) return item;
+        const parsed = parseInt(digitsOnly, 10);
+        return {
+          ...item,
+          quantityInput: digitsOnly,
+          quantity: Number.isFinite(parsed) ? parsed : 0,
+        };
+      }),
+    );
+  };
+
   const changeQuantity = (id: number, delta: number) => {
     setSelectedMedicines((prev) =>
       prev.map((item) => {
         if (item.medicine.id !== id) return item;
-        const next = Math.min(item.medicine.stock, Math.max(1, item.quantity + delta));
-        return { ...item, quantity: next };
+        const base = item.quantity >= 1 ? item.quantity : 1;
+        const next = Math.min(item.medicine.stock, Math.max(1, base + delta));
+        return { ...item, quantity: next, quantityInput: String(next) };
       }),
     );
   };
@@ -426,7 +448,7 @@ export default function PrescriptionFormScreen() {
   };
 
   const estimatedTotal = selectedMedicines.reduce(
-    (sum, item) => sum + Number(item.medicine.price || 0) * item.quantity,
+    (sum, item) => sum + Number(item.medicine.price || 0) * Math.max(0, item.quantity),
     0,
   ) + selectedTreatments.reduce((sum, item) => {
     const type = item.treatment.price_type;
@@ -447,7 +469,8 @@ export default function PrescriptionFormScreen() {
 
     for (const item of selectedMedicines) {
       if (
-        !Number.isInteger(item.quantity)
+        !item.quantityInput.trim()
+        || !Number.isInteger(item.quantity)
         || item.quantity < 1
         || item.quantity > item.medicine.stock
       ) {
@@ -556,15 +579,13 @@ export default function PrescriptionFormScreen() {
       setAlert({
         visible: true,
         title: 'Sukses',
-        message: 'Resep & tindakan medis berhasil disimpan.',
+        message: 'Resep & tindakan medis berhasil disimpan dan tagihan dikirim ke kasir admin.',
         type: 'success',
-        onConfirm: undefined,
+        onConfirm: () => {
+          closeAlert();
+          handleBack();
+        },
       });
-
-      await Promise.all([
-        loadMedicines(debouncedSearch),
-        selectedRecordId ? loadPrescriptions(selectedRecordId) : Promise.resolve(),
-      ]);
     } catch (error) {
       setAlert({
         visible: true,
@@ -646,7 +667,7 @@ export default function PrescriptionFormScreen() {
       </View>
 
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={styles.scroll}>
+        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
           {!isAllowed ? (
             <View style={styles.center}>
               <Text style={styles.emptyText}>Anda tidak memiliki akses ke halaman ini.</Text>
@@ -809,7 +830,13 @@ export default function PrescriptionFormScreen() {
                                 >
                                   <Text style={styles.stepBtnText}>−</Text>
                                 </TouchableOpacity>
-                                <Text style={styles.stepValue}>{item.quantity}</Text>
+                                <TextInput
+                                  style={styles.stepInput}
+                                  value={item.quantityInput}
+                                  onChangeText={(text) => handleQuantityText(item.medicine.id, text)}
+                                  keyboardType="number-pad"
+                                  maxLength={4}
+                                />
                                 <TouchableOpacity
                                   style={styles.stepBtn}
                                   disabled={item.quantity >= item.medicine.stock}
@@ -936,7 +963,7 @@ export default function PrescriptionFormScreen() {
                                     style={styles.input}
                                     value={item.price}
                                     onChangeText={(value) =>
-                                      updateTreatment(item.key, { price: value })
+                                      updateTreatment(item.key, { price: value.replace(/[^0-9.]/g, '') })
                                     }
                                     placeholder={`Contoh: ${treatment.price_min ?? 0}`}
                                     placeholderTextColor="#9CA3AF"
@@ -952,7 +979,7 @@ export default function PrescriptionFormScreen() {
                                     style={styles.input}
                                     value={item.price}
                                     onChangeText={(value) =>
-                                      updateTreatment(item.key, { price: value })
+                                      updateTreatment(item.key, { price: value.replace(/[^0-9.]/g, '') })
                                     }
                                     placeholder="Contoh: 75000"
                                     placeholderTextColor="#9CA3AF"
@@ -1202,7 +1229,18 @@ const styles = StyleSheet.create({
   stepper: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 10, backgroundColor: '#FFFFFF' },
   stepBtn: { paddingHorizontal: 14, paddingVertical: 8 },
   stepBtnText: { fontSize: 16, fontWeight: 'bold', color: '#0D9488' },
-  stepValue: { minWidth: 32, textAlign: 'center', fontSize: 14, fontWeight: '700', color: '#111827' },
+  stepInput: {
+    minWidth: 44,
+    textAlign: 'center',
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#111827',
+    paddingVertical: 6,
+    paddingHorizontal: 4,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    borderColor: '#E5E7EB',
+  },
   stepHint: { fontSize: 12, color: '#6B7280' },
   switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 },
   input: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 14, color: '#111827' },

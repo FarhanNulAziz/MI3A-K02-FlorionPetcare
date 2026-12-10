@@ -10,11 +10,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Text, create_engine
 from sqlalchemy.ext.declarative import declarative_base
-from sqlalchemy.orm import Session, relationship, sessionmaker
+from sqlalchemy.orm import Session, joinedload, relationship, sessionmaker
 
-# Konfigurasi Database & Service URL
-DATABASE_URL = os.getenv("DATABASE_URL", "mysql+pymysql://root:root@mysql:3306/florion_inpatient")
-LARAVEL_API_URL = os.getenv("LARAVEL_API_URL", "http://nginx/api")
+DATABASE_URL = os.getenv("DATABASE_URL", "mysql+pymysql://root:root@db:3306/florion_inpatient")
+LARAVEL_API_URL = os.getenv("LARAVEL_API_URL", "http://host.docker.internal:8000/api")
 INTERNAL_SERVICE_TOKEN = os.getenv("INTERNAL_SERVICE_TOKEN", "")
 
 engine = create_engine(DATABASE_URL, pool_pre_ping=True)
@@ -28,9 +27,9 @@ class Cage(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     code = Column(String(50), unique=True, nullable=False)
-    cage_type = Column(String(50), default="Standard")  # Standard, ICU, Isolation
+    cage_type = Column(String(50), default="Standard")
     daily_rate = Column(Integer, nullable=False, default=150000)
-    status = Column(String(20), default="available")  # available, occupied, maintenance
+    status = Column(String(20), default="available")
 
     hospitalizations = relationship("Hospitalization", back_populates="cage")
 
@@ -46,7 +45,7 @@ class Hospitalization(Base):
     discharge_date = Column(DateTime, nullable=True)
     diagnosis = Column(Text, nullable=True)
     notes = Column(Text, nullable=True)
-    status = Column(String(20), default="admitted")  # admitted, discharged
+    status = Column(String(20), default="admitted")
     total_days = Column(Integer, default=1)
     total_cost = Column(Integer, default=0)
 
@@ -71,10 +70,26 @@ class Monitoring(Base):
 
 Base.metadata.create_all(bind=engine)
 
+
+def seed_default_cages():
+    db = SessionLocal()
+    try:
+        if db.query(Cage).count() == 0:
+            db.add_all([
+                Cage(code="KDG-01", cage_type="Standard", daily_rate=35000, status="available"),
+                Cage(code="KDG-02", cage_type="Standard", daily_rate=35000, status="available"),
+                Cage(code="ICU-01", cage_type="ICU", daily_rate=50000, status="available"),
+            ])
+            db.commit()
+    finally:
+        db.close()
+
+
+seed_default_cages()
+
 # ==================== Helper Integrasi Auto-Queue Kasir ====================
 
 def push_inpatient_to_cashier(h: Hospitalization, days: int, total_cost: int) -> bool:
-    """Mengirim tagihan rawat inap ke POST /api/internal/billing/auto-queue di Laravel."""
     headers = {"Accept": "application/json", "Content-Type": "application/json"}
     if INTERNAL_SERVICE_TOKEN:
         headers["X-Internal-Token"] = INTERNAL_SERVICE_TOKEN
@@ -140,6 +155,12 @@ class AdmissionCreate(BaseModel):
 
 
 class MonitoringCreate(BaseModel):
+    monitoring_date: Optional[str] = None
+    appetite: Optional[str] = None
+    pip: Optional[str] = None
+    pup: Optional[str] = None
+    vomiting: Optional[bool] = False
+    diarrhea: Optional[bool] = False
     temperature: Optional[str] = None
     medication_given: Optional[str] = None
     feeding_notes: Optional[str] = None
@@ -147,13 +168,22 @@ class MonitoringCreate(BaseModel):
     recorded_by: Optional[str] = None
 
 
-class MonitoringOut(MonitoringCreate):
+class MonitoringOut(BaseModel):
     id: int
     hospitalization_id: int
     recorded_at: datetime
+    temperature: Optional[str] = None
+    medication_given: Optional[str] = None
+    feeding_notes: Optional[str] = None
+    notes: Optional[str] = None
+    recorded_by: Optional[str] = None
 
     class Config:
         from_attributes = True
+
+
+class DischargeInput(BaseModel):
+    discharge_date: Optional[str] = None
 
 
 class HospitalizationOut(BaseModel):
@@ -169,6 +199,7 @@ class HospitalizationOut(BaseModel):
     total_days: int
     total_cost: int
     cage: Optional[CageOut] = None
+    monitorings: List[MonitoringOut] = []
 
     class Config:
         from_attributes = True
@@ -203,15 +234,23 @@ def health_check():
 
 @app.get("/cages", response_model=List[CageOut])
 def list_cages(db: Session = Depends(get_db)):
-    return db.query(Cage).all()
+    return db.query(Cage).order_by(Cage.code.asc()).all()
 
 
 @app.post("/cages", response_model=CageOut)
 def create_cage(payload: CageCreate, db: Session = Depends(get_db)):
-    existing = db.query(Cage).filter(Cage.code == payload.code).first()
+    code_clean = payload.code.strip().upper()
+    if not code_clean:
+        raise HTTPException(status_code=422, detail="Kode kandang wajib diisi")
+    existing = db.query(Cage).filter(Cage.code == code_clean).first()
     if existing:
-        raise HTTPException(status_code=400, detail="Kode kandang sudah digunakan")
-    cage = Cage(**payload.model_dump())
+        raise HTTPException(status_code=400, detail=f"Kode kandang {code_clean} sudah digunakan")
+    cage = Cage(
+        code=code_clean,
+        cage_type=payload.cage_type.strip() or "Standard",
+        daily_rate=max(0, int(payload.daily_rate)),
+        status="available",
+    )
     db.add(cage)
     db.commit()
     db.refresh(cage)
@@ -222,15 +261,29 @@ def create_cage(payload: CageCreate, db: Session = Depends(get_db)):
 
 @app.get("/hospitalizations", response_model=List[HospitalizationOut])
 def list_hospitalizations(status: Optional[str] = None, db: Session = Depends(get_db)):
-    query = db.query(Hospitalization)
+    query = db.query(Hospitalization).options(
+        joinedload(Hospitalization.cage),
+        joinedload(Hospitalization.monitorings),
+    )
     if status:
-        query = query.filter(Hospitalization.status == status)
+        if status in ("admitted", "inpatient"):
+            query = query.filter(Hospitalization.status.in_(["admitted", "inpatient"]))
+        else:
+            query = query.filter(Hospitalization.status == status)
     return query.order_by(Hospitalization.admission_date.desc()).all()
 
 
 @app.get("/hospitalizations/{hosp_id}", response_model=HospitalizationOut)
 def get_hospitalization(hosp_id: int, db: Session = Depends(get_db)):
-    hosp = db.query(Hospitalization).filter(Hospitalization.id == hosp_id).first()
+    hosp = (
+        db.query(Hospitalization)
+        .options(
+            joinedload(Hospitalization.cage),
+            joinedload(Hospitalization.monitorings),
+        )
+        .filter(Hospitalization.id == hosp_id)
+        .first()
+    )
     if not hosp:
         raise HTTPException(status_code=404, detail="Data rawat inap tidak ditemukan")
     return hosp
@@ -260,14 +313,26 @@ def admit_patient(payload: AdmissionCreate, db: Session = Depends(get_db)):
     return hosp
 
 
-def _process_discharge(hosp_id: int, db: Session):
-    hosp = db.query(Hospitalization).filter(Hospitalization.id == hosp_id).first()
+def _process_discharge(hosp_id: int, db: Session, discharge_date_str: Optional[str] = None):
+    hosp = (
+        db.query(Hospitalization)
+        .options(joinedload(Hospitalization.cage))
+        .filter(Hospitalization.id == hosp_id)
+        .first()
+    )
     if not hosp:
         raise HTTPException(status_code=404, detail="Data rawat inap tidak ditemukan")
     if hosp.status == "discharged":
         raise HTTPException(status_code=400, detail="Pasien sudah dipulangkan sebelumnya")
 
     now = datetime.utcnow()
+    if discharge_date_str:
+        try:
+            parsed = datetime.strptime(discharge_date_str[:10], "%Y-%m-%d")
+            now = parsed.replace(hour=now.hour, minute=now.minute, second=now.second)
+        except ValueError:
+            pass
+
     delta = now - hosp.admission_date
     days = max(1, delta.days + (1 if delta.seconds > 0 else 0))
     daily_rate = hosp.cage.daily_rate if hosp.cage else 150000
@@ -291,22 +356,34 @@ def _process_discharge(hosp_id: int, db: Session):
         "hospitalization_id": hosp.id,
         "days": days,
         "total_cost": total_cost,
+        "billing_summary": {
+            "total_days": days,
+            "daily_rate": daily_rate,
+            "total_cost": total_cost,
+        },
         "pushed_to_cashier": pushed,
     }
 
 
-# Mendukung PATCH maupun POST dari HospitalizationController::discharge
 @app.patch("/hospitalizations/{hosp_id}/discharge")
-def discharge_patient_patch(hosp_id: int, db: Session = Depends(get_db)):
-    return _process_discharge(hosp_id, db)
+def discharge_patient_patch(
+    hosp_id: int,
+    payload: Optional[DischargeInput] = None,
+    db: Session = Depends(get_db),
+):
+    return _process_discharge(hosp_id, db, payload.discharge_date if payload else None)
 
 
 @app.post("/hospitalizations/{hosp_id}/discharge")
-def discharge_patient_post(hosp_id: int, db: Session = Depends(get_db)):
-    return _process_discharge(hosp_id, db)
+def discharge_patient_post(
+    hosp_id: int,
+    payload: Optional[DischargeInput] = None,
+    db: Session = Depends(get_db),
+):
+    return _process_discharge(hosp_id, db, payload.discharge_date if payload else None)
 
 
-# --- Daily Monitoring Endpoints (sesuai /hospitalizations/{id}/monitorings) ---
+# --- Daily Monitoring Endpoints ---
 
 @app.get("/hospitalizations/{hosp_id}/monitorings", response_model=List[MonitoringOut])
 def list_monitorings(hosp_id: int, db: Session = Depends(get_db)):
@@ -324,7 +401,45 @@ def add_monitoring(hosp_id: int, payload: MonitoringCreate, db: Session = Depend
     if not hosp:
         raise HTTPException(status_code=404, detail="Data rawat inap tidak ditemukan")
 
-    item = Monitoring(hospitalization_id=hosp_id, **payload.model_dump())
+    recorded_at = datetime.utcnow()
+    if payload.monitoring_date:
+        try:
+            parsed = datetime.strptime(payload.monitoring_date[:10], "%Y-%m-%d")
+            recorded_at = parsed.replace(
+                hour=recorded_at.hour,
+                minute=recorded_at.minute,
+                second=recorded_at.second,
+            )
+        except ValueError:
+            pass
+
+    feeding_parts = []
+    if payload.appetite:
+        feeding_parts.append(f"Nafsu Makan: {payload.appetite}")
+    if payload.pip:
+        feeding_parts.append(f"PIP: {payload.pip}")
+    if payload.pup:
+        feeding_parts.append(f"PUP: {payload.pup}")
+    if payload.feeding_notes:
+        feeding_parts.append(payload.feeding_notes)
+
+    med_parts = []
+    if payload.vomiting:
+        med_parts.append("Muntah: Ya")
+    if payload.diarrhea:
+        med_parts.append("Diare: Ya")
+    if payload.medication_given:
+        med_parts.append(payload.medication_given)
+
+    item = Monitoring(
+        hospitalization_id=hosp_id,
+        recorded_at=recorded_at,
+        temperature=payload.temperature,
+        feeding_notes=" • ".join(feeding_parts) if feeding_parts else None,
+        medication_given=" • ".join(med_parts) if med_parts else None,
+        notes=payload.notes,
+        recorded_by=payload.recorded_by,
+    )
     db.add(item)
     db.commit()
     db.refresh(item)

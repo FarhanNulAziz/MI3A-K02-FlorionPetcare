@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Patient;
 use App\Models\Owner;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\Rule;
 
 class PatientController extends Controller
@@ -132,22 +133,46 @@ class PatientController extends Controller
         ]);
     }
 
-
     /**
-     * Menampilkan riwayat medis pasien.
-     *
-     * Mendukung filter berdasarkan tanggal pencatatan.
+     * Menampilkan riwayat medis pasien dari EMR Service (dengan fallback ke tabel lokal).
      */
-
-
     public function medicalRecords(Request $request, Patient $patient)
     {
-        // Validasi filter tanggal
         $validated = $request->validate([
             'date' => ['sometimes', 'date_format:Y-m-d'],
         ]);
 
-        // Ambil riwayat medis pasien beserta nama dokter
+        $baseUrl = rtrim((string) config('services.emr.url', 'http://localhost:8080/api/emr'), '/');
+        $headers = ['Accept' => 'application/json'];
+        if ($auth = $request->header('Authorization')) {
+            $headers['Authorization'] = $auth;
+        }
+
+        try {
+            $response = Http::timeout(5)
+                ->withHeaders($headers)
+                ->get("{$baseUrl}/patients/{$patient->id}/medical-records");
+
+            if ($response->successful()) {
+                $records = collect($response->json('data', []));
+                if (!empty($validated['date'])) {
+                    $records = $records->filter(
+                        fn ($r) => str_starts_with((string) ($r['created_at'] ?? ''), $validated['date'])
+                    )->values();
+                }
+
+                return response()->json([
+                    'success' => true,
+                    'patient_id' => $patient->id,
+                    'total' => $records->count(),
+                    'data' => $records,
+                    'timeline' => $records,
+                ]);
+            }
+        } catch (\Throwable $e) {
+            // Fallback ke tabel lokal jika EMR service tidak terjangkau
+        }
+
         $query = $patient->medicalRecords()
             ->with('user:id,name,role');
 
@@ -155,7 +180,6 @@ class PatientController extends Controller
             $query->whereDate('created_at', $validated['date']);
         }
 
-        // Urutkan dari terbaru ke terlama
         $medicalRecords = $query
             ->orderBy('created_at', 'desc')
             ->get()
@@ -177,12 +201,10 @@ class PatientController extends Controller
             'success' => true,
             'patient_id' => $patient->id,
             'total' => $medicalRecords->count(),
+            'data' => $medicalRecords,
             'timeline' => $medicalRecords,
         ]);
     }
-
-
-
 
     public function destroy(Request $request, Patient $patient)
     {

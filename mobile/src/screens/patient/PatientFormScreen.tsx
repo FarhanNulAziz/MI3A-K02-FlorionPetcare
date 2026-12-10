@@ -6,7 +6,7 @@ import {
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import api from '../../config/api';
 import { getUser } from '../../utils/storage';
-import CustomAlert from '../../components/custom-alert'; // Sesuaikan dengan nama file kalian
+import CustomAlert from '../../components/custom-alert';
 
 const SPECIES_OPTIONS = ['Anjing', 'Kucing', 'Kelinci', 'Lainnya'];
 const GENDER_OPTIONS = ['Jantan', 'Betina'];
@@ -21,9 +21,8 @@ export default function PatientFormScreen() {
         try { data = JSON.parse(params.patient as string); } catch (e) {}
     }
 
-    // State User
     const [user, setUser] = useState<any>(null);
-    const [loading, setLoading] = useState(true); // Set true di awal
+    const [loading, setLoading] = useState(true);
 
     const [name, setName] = useState(data.name || '');
     const [species, setSpecies] = useState(data.species || 'Anjing');
@@ -43,25 +42,24 @@ export default function PatientFormScreen() {
     const [alert, setAlert] = useState({ visible: false, title: '', message: '', type: 'info' as any, onConfirm: undefined as any });
 
     useEffect(() => {
-          const initData = async () => {
-              try {
-                  const currentUser = await getUser();
-                  setUser(currentUser);
+        const initData = async () => {
+            try {
+                const currentUser = await getUser();
+                setUser(currentUser);
 
-                  if (currentUser && currentUser.role !== 'pemilik') {
-                      const res = await api.get('/owners');
-                      if (res.data.success) setOwners(res.data.data);
-                  }
-              } catch (error: any) {
-                  console.log("Error init:", error);
-                  const msg = error?.response?.data?.message || 'Gagal memuat daftar pemilik.';
-                  setAlert({ visible: true, title: 'Peringatan', message: msg, type: 'error', onConfirm: undefined });
-              } finally {
-                  setLoading(false);
-              }
-          };
-          initData();
-      }, []);
+                if (currentUser && currentUser.role !== 'pemilik') {
+                    const res = await api.get('/owners');
+                    if (res.data.success) setOwners(res.data.data);
+                }
+            } catch (error: any) {
+                const msg = error?.response?.data?.message || 'Gagal memuat daftar pemilik.';
+                setAlert({ visible: true, title: 'Peringatan', message: msg, type: 'error', onConfirm: undefined });
+            } finally {
+                setLoading(false);
+            }
+        };
+        initData();
+    }, []);
 
     const handleBack = () => {
         if (router.canGoBack()) router.back();
@@ -70,24 +68,35 @@ export default function PatientFormScreen() {
 
     const handleSave = async () => {
         if (user?.role !== 'pemilik' && !ownerId) {
-            setAlert({ visible: true, title: 'Validasi Gagal', message: 'Pemilik wajib dipilih!', type: 'error', onConfirm: undefined });
+            setAlert({ visible: true, title: 'Validasi Gagal', message: 'Pemilik hewan wajib dipilih!', type: 'error', onConfirm: undefined });
             return;
         }
 
-        if (!name || !age || !weight) {
-            setAlert({ visible: true, title: 'Validasi Gagal', message: 'Nama hewan, Umur, dan Berat wajib diisi!', type: 'error', onConfirm: undefined });
+        const parsedAge = Number(age);
+        const parsedWeight = Number(String(weight).replace(',', '.'));
+
+        if (!name.trim()) {
+            setAlert({ visible: true, title: 'Validasi Gagal', message: 'Nama hewan wajib diisi!', type: 'error', onConfirm: undefined });
+            return;
+        }
+        if (!age.trim() || !Number.isInteger(parsedAge) || parsedAge < 1) {
+            setAlert({ visible: true, title: 'Validasi Gagal', message: 'Umur hewan wajib diisi berupa angka bulat minimal 1 bulan!', type: 'error', onConfirm: undefined });
+            return;
+        }
+        if (!weight.trim() || Number.isNaN(parsedWeight) || parsedWeight <= 0) {
+            setAlert({ visible: true, title: 'Validasi Gagal', message: 'Berat hewan wajib diisi angka lebih dari 0 kg!', type: 'error', onConfirm: undefined });
             return;
         }
 
         setIsSaving(true);
         try {
             const payload: any = {
-                name,
+                name: name.trim(),
                 species,
                 gender,
-                age: parseInt(age),
-                weight: parseFloat(weight),
-                breed: '-'
+                age: parsedAge,
+                weight: parsedWeight,
+                breed: '-',
             };
 
             if (user?.role !== 'pemilik') {
@@ -100,20 +109,28 @@ export default function PatientFormScreen() {
                 await api.post('/patients', payload);
             }
 
-            setAlert({ visible: true, title: 'Sukses', message: 'Data pasien berhasil disimpan.', type: 'success', onConfirm: handleBack });
+            setAlert({
+                visible: true,
+                title: 'Sukses',
+                message: 'Data pasien berhasil disimpan.',
+                type: 'success',
+                onConfirm: () => {
+                    setAlert((prev) => ({ ...prev, visible: false }));
+                    handleBack();
+                },
+            });
         } catch (error: any) {
-            let msg = error.response?.data?.message || 'Terjadi kesalahan sistem';
-            if (error.response?.data?.errors) {
-                const firstError = Object.values(error.response.data.errors)[0];
-                msg = Array.isArray(firstError) ? firstError[0] : firstError;
+            let msg = error?.response?.data?.message || (!error?.response ? 'Tidak dapat terhubung ke server.' : 'Terjadi kesalahan sistem');
+            if (error?.response?.data?.errors) {
+                const allErrors = Object.values(error.response.data.errors).flat();
+                if (allErrors.length > 0) msg = allErrors.join('\n');
             }
-            setAlert({ visible: true, title: 'Gagal', message: msg, type: 'error', onConfirm: undefined });
+            setAlert({ visible: true, title: 'Validasi / Simpan Gagal', message: msg, type: 'error', onConfirm: undefined });
         } finally {
             setIsSaving(false);
         }
     };
 
-    // PENGAMAN: Tampilkan loading sebentar jika data belum siap
     if (loading || !user) {
         return (
             <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>

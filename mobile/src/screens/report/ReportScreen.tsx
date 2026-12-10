@@ -194,7 +194,6 @@ export default function ReportScreen() {
       setError("");
       setEmrWarning("");
 
-      // 1. Ambil Log Aktivitas Login dari Laravel (tetap tampil meski EMR bermasalah)
       try {
         const logsRes = await getLoginLogs({
           start_date: startDate,
@@ -209,7 +208,6 @@ export default function ReportScreen() {
         );
       }
 
-      // 2. Ambil Laporan Kunjungan Medis (jumlah kunjungan, pasien, dokter, dan detail kunjungan)
       try {
         const params: VisitReportParams = {
           start_date: startDate,
@@ -257,7 +255,6 @@ export default function ReportScreen() {
   const visitsList = report.visits;
   const totalVisits = report.total_visits;
 
-  // Ekspor laporan PDF
   const exportPDF = async () => {
     const hasVisits = totalVisits > 0 || visitsList.length > 0;
     const hasLogs = loginLogs.length > 0;
@@ -380,13 +377,37 @@ export default function ReportScreen() {
         await Print.printAsync({ html });
       } else {
         const file = await Print.printToFileAsync({ html });
+        const fileName = `Laporan_Kunjungan_${startDate}_${endDate}.pdf`;
+        const targetUri = `${FileSystem.documentDirectory}${fileName}`;
+        await FileSystem.copyAsync({ from: file.uri, to: targetUri });
+
+        if (Platform.OS === "android" && FileSystem.StorageAccessFramework) {
+          const permissions = await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
+          if (permissions.granted) {
+            const pdfBase64 = await FileSystem.readAsStringAsync(targetUri, {
+              encoding: FileSystem.EncodingType.Base64,
+            });
+            const destUri = await FileSystem.StorageAccessFramework.createFileAsync(
+              permissions.directoryUri,
+              fileName,
+              "application/pdf"
+            );
+            await FileSystem.writeAsStringAsync(destUri, pdfBase64, {
+              encoding: FileSystem.EncodingType.Base64,
+            });
+            Alert.alert("Berhasil", `PDF berhasil disimpan ke folder pilihan (${fileName}).`);
+            return;
+          }
+        }
+
         if (await Sharing.isAvailableAsync()) {
-          await Sharing.shareAsync(file.uri, {
+          await Sharing.shareAsync(targetUri, {
+            UTI: ".pdf",
             mimeType: "application/pdf",
-            dialogTitle: "Ekspor Laporan Kunjungan",
+            dialogTitle: "Simpan / Bagikan Laporan Kunjungan PDF",
           });
         } else {
-          Alert.alert("Berhasil", `PDF tersimpan di: ${file.uri}`);
+          Alert.alert("Berhasil", `PDF tersimpan di: ${targetUri}`);
         }
       }
     } catch (err) {
@@ -395,7 +416,6 @@ export default function ReportScreen() {
     }
   };
 
-  // Ekspor laporan Excel
   const exportExcel = async () => {
     const hasVisits = totalVisits > 0 || visitsList.length > 0;
     const hasLogs = loginLogs.length > 0;
@@ -481,16 +501,32 @@ export default function ReportScreen() {
           type: "base64",
         });
 
-        const fileUri = `${FileSystem.cacheDirectory}${fileName}`;
+        const fileUri = `${FileSystem.documentDirectory}${fileName}`;
         await FileSystem.writeAsStringAsync(fileUri, excelBase64, {
           encoding: FileSystem.EncodingType.Base64,
         });
+
+        if (Platform.OS === "android" && FileSystem.StorageAccessFramework) {
+          const permissions = await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
+          if (permissions.granted) {
+            const destUri = await FileSystem.StorageAccessFramework.createFileAsync(
+              permissions.directoryUri,
+              fileName,
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            );
+            await FileSystem.writeAsStringAsync(destUri, excelBase64, {
+              encoding: FileSystem.EncodingType.Base64,
+            });
+            Alert.alert("Berhasil", `Excel berhasil disimpan ke folder pilihan (${fileName}).`);
+            return;
+          }
+        }
 
         if (await Sharing.isAvailableAsync()) {
           await Sharing.shareAsync(fileUri, {
             mimeType:
               "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            dialogTitle: "Ekspor Laporan Kunjungan",
+            dialogTitle: "Simpan / Bagikan Laporan Kunjungan Excel",
           });
         } else {
           Alert.alert("Berhasil", `Excel tersimpan di: ${fileUri}`);
@@ -678,7 +714,6 @@ export default function ReportScreen() {
 
         {!loading && (
           <>
-            {/* Ringkasan Angka */}
             <View style={styles.summaryRow}>
               <View style={[styles.summaryCard, { flex: 1 }]}>
                 <Text style={styles.summaryLabel}>Jumlah Kunjungan</Text>
@@ -702,7 +737,6 @@ export default function ReportScreen() {
               </View>
             </View>
 
-            {/* Daftar Pasien & Daftar Dokter */}
             <View style={styles.entityGrid}>
               <View style={[styles.listCard, { flex: 1, marginBottom: 0 }]}>
                 <Text style={styles.sectionTitle}>
@@ -741,7 +775,6 @@ export default function ReportScreen() {
               </View>
             </View>
 
-            {/* Riwayat Kunjungan Medis (SOAP) */}
             <View style={styles.listCard}>
               <Text style={styles.sectionTitle}>
                 Riwayat Kunjungan Medis ({totalVisits})
@@ -770,7 +803,6 @@ export default function ReportScreen() {
               )}
             </View>
 
-            {/* Daftar Log Aktivitas Login */}
             <View style={styles.listCard}>
               <Text style={styles.sectionTitle}>
                 Riwayat Login Pengguna ({loginLogs.length})
@@ -817,7 +849,6 @@ export default function ReportScreen() {
               )}
             </View>
 
-            {/* Ekspor Laporan */}
             {(loginLogs.length > 0 || totalVisits > 0 || visitsList.length > 0) && (
               <View style={styles.exportCard}>
                 <Text style={styles.sectionTitle}>Ekspor Laporan</Text>

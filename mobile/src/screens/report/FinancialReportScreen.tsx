@@ -14,6 +14,8 @@ import { useRouter } from 'expo-router';
 import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
+import * as FileSystem from 'expo-file-system/legacy';
+import * as XLSX from 'xlsx';
 import { getFinancialReport } from '../../services/reportService';
 
 interface ChartItem {
@@ -112,7 +114,6 @@ export default function FinancialReportScreen() {
     fetchReport(startDate, endDate);
   };
 
-  // Pintasan Periode Cepat (1 Klik)
   const applyPreset = (type: 'today' | '7days' | 'month') => {
     const now = new Date();
     let start = new Date();
@@ -133,7 +134,6 @@ export default function FinancialReportScreen() {
     fetchReport(formattedStart, formattedEnd);
   };
 
-  // Handler DatePicker Native (Android / iOS)
   const onChangeStartDate = (_event: DateTimePickerEvent, selectedDate?: Date) => {
     if (Platform.OS === 'android') setShowStartPicker(false);
     if (selectedDate) {
@@ -156,7 +156,6 @@ export default function FinancialReportScreen() {
     }
   };
 
-  // EKSPOR PDF (Web & Mobile) - Format Dokumen Laporan Resmi
   const handleExportPDF = async () => {
     if (transactions.length === 0) {
       Alert.alert('Info', 'Tidak ada data transaksi pada periode ini untuk diekspor.');
@@ -391,10 +390,37 @@ export default function FinancialReportScreen() {
         }
       } else {
         const { uri } = await Print.printToFileAsync({ html });
+        const fileName = `Laporan_Keuangan_${startDate}_sd_${endDate}.pdf`;
+        const targetUri = `${FileSystem.documentDirectory}${fileName}`;
+        await FileSystem.copyAsync({ from: uri, to: targetUri });
+
+        if (Platform.OS === 'android' && FileSystem.StorageAccessFramework) {
+          const permissions = await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
+          if (permissions.granted) {
+            const pdfBase64 = await FileSystem.readAsStringAsync(targetUri, {
+              encoding: FileSystem.EncodingType.Base64,
+            });
+            const destUri = await FileSystem.StorageAccessFramework.createFileAsync(
+              permissions.directoryUri,
+              fileName,
+              'application/pdf'
+            );
+            await FileSystem.writeAsStringAsync(destUri, pdfBase64, {
+              encoding: FileSystem.EncodingType.Base64,
+            });
+            Alert.alert('Berhasil', `File PDF berhasil disimpan (${fileName}).`);
+            return;
+          }
+        }
+
         if (await Sharing.isAvailableAsync()) {
-          await Sharing.shareAsync(uri, { UTI: '.pdf', mimeType: 'application/pdf' });
+          await Sharing.shareAsync(targetUri, {
+            UTI: '.pdf',
+            mimeType: 'application/pdf',
+            dialogTitle: 'Simpan / Bagikan Laporan Keuangan PDF',
+          });
         } else {
-          Alert.alert('Berhasil', `File PDF tersimpan di: ${uri}`);
+          Alert.alert('Berhasil', `File PDF tersimpan di: ${targetUri}`);
         }
       }
     } catch (error) {
@@ -402,47 +428,81 @@ export default function FinancialReportScreen() {
     }
   };
 
-  // EKSPOR EXCEL (CSV)
-  const handleExportExcel = () => {
+  // EKSPOR EXCEL (.xlsx asli untuk Web & Mobile)
+  const handleExportExcel = async () => {
     if (transactions.length === 0) {
       Alert.alert('Info', 'Tidak ada data transaksi pada periode ini untuk diekspor.');
       return;
     }
 
-    const header = ['No', 'ID Transaksi', 'Tanggal', 'Pasien', 'Pemilik', 'Layanan', 'Total (Rp)'];
-    const rows = transactions.map((trx, idx) => {
-      const rawDate = trx.paid_at || trx.created_at || '';
-      const dateOnly = rawDate.split('T')[0].split(' ')[0];
-      const servicesText =
-        trx.details && trx.details.length > 0
-          ? trx.details.map((d) => `${d.service_name} (${d.quantity}x)`).join('; ')
-          : '-';
+    try {
+      const workbook = XLSX.utils.book_new();
+      const rows = [
+        ['LAPORAN KEUANGAN FLORION PETCARE'],
+        ['Periode', `${startDate} s.d. ${endDate}`],
+        ['Total Pemasukan', totalIncome],
+        ['Jumlah Transaksi', totalTransactions],
+        [],
+        ['No', 'ID Transaksi', 'Tanggal', 'Pasien', 'Pemilik', 'Layanan', 'Total (Rp)'],
+        ...transactions.map((trx, idx) => {
+          const rawDate = trx.paid_at || trx.created_at || '';
+          const dateOnly = rawDate.split('T')[0].split(' ')[0];
+          const servicesText =
+            trx.details && trx.details.length > 0
+              ? trx.details.map((d) => `${d.service_name} (${d.quantity}x)`).join('; ')
+              : '-';
 
-      return [
-        idx + 1,
-        trx.id,
-        dateOnly,
-        `"${trx.patient?.name || '-'}"`,
-        `"${trx.patient?.owner?.name || '-'}"`,
-        `"${servicesText}"`,
-        Number(trx.total_amount) || 0,
-      ].join(',');
-    });
+          return [
+            idx + 1,
+            trx.id,
+            dateOnly,
+            trx.patient?.name || '-',
+            trx.patient?.owner?.name || '-',
+            servicesText,
+            Number(trx.total_amount) || 0,
+          ];
+        }),
+      ];
 
-    const csvContent = [header.join(','), ...rows].join('\n');
+      XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(rows), 'Laporan Keuangan');
+      const fileName = `Laporan_Keuangan_${startDate}_sd_${endDate}.xlsx`;
 
-    if (Platform.OS === 'web') {
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', `Laporan_Keuangan_${startDate}_sd_${endDate}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-    } else {
-      Alert.alert('Info', 'Ekspor Excel (CSV) tersedia langsung melalui browser web.');
+      if (Platform.OS === 'web') {
+        XLSX.writeFile(workbook, fileName);
+      } else {
+        const excelBase64 = XLSX.write(workbook, { bookType: 'xlsx', type: 'base64' });
+        const fileUri = `${FileSystem.documentDirectory}${fileName}`;
+        await FileSystem.writeAsStringAsync(fileUri, excelBase64, {
+          encoding: FileSystem.EncodingType.Base64,
+        });
+
+        if (Platform.OS === 'android' && FileSystem.StorageAccessFramework) {
+          const permissions = await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
+          if (permissions.granted) {
+            const destUri = await FileSystem.StorageAccessFramework.createFileAsync(
+              permissions.directoryUri,
+              fileName,
+              'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+            );
+            await FileSystem.writeAsStringAsync(destUri, excelBase64, {
+              encoding: FileSystem.EncodingType.Base64,
+            });
+            Alert.alert('Berhasil', `File Excel berhasil disimpan (${fileName}).`);
+            return;
+          }
+        }
+
+        if (await Sharing.isAvailableAsync()) {
+          await Sharing.shareAsync(fileUri, {
+            mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            dialogTitle: 'Simpan / Bagikan Laporan Keuangan Excel',
+          });
+        } else {
+          Alert.alert('Berhasil', `File Excel tersimpan di: ${fileUri}`);
+        }
+      }
+    } catch (error) {
+      Alert.alert('Error', 'Gagal membuat file Excel.');
     }
   };
 
@@ -453,7 +513,6 @@ export default function FinancialReportScreen() {
 
   return (
     <View style={styles.container}>
-      {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={handleBack} style={styles.backBtn}>
           <Text style={styles.backText}>← Kembali</Text>
@@ -468,11 +527,9 @@ export default function FinancialReportScreen() {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
         }
       >
-        {/* Filter Rentang Tanggal & Tombol Ekspor */}
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>Filter Periode Laporan</Text>
 
-          {/* Pintasan Periode Cepat */}
           <View style={styles.presetRow}>
             <TouchableOpacity style={styles.presetChip} onPress={() => applyPreset('today')}>
               <Text style={styles.presetText}>Hari Ini</Text>
@@ -485,7 +542,6 @@ export default function FinancialReportScreen() {
             </TouchableOpacity>
           </View>
 
-          {/* Pemilih Kalender (Web & Mobile) */}
           <View style={styles.dateRow}>
             <View style={styles.dateCol}>
               <Text style={styles.label}>Dari Tanggal</Text>
@@ -580,7 +636,6 @@ export default function FinancialReportScreen() {
           <ActivityIndicator size="large" color="#2563EB" style={{ marginTop: 30 }} />
         ) : (
           <>
-            {/* Ringkasan Pemasukan */}
             <View style={styles.summaryRow}>
               <View style={[styles.summaryCard, { backgroundColor: '#ECFDF5' }]}>
                 <Text style={styles.summaryLabel}>Total Pemasukan (Lunas)</Text>
@@ -596,7 +651,6 @@ export default function FinancialReportScreen() {
               </View>
             </View>
 
-            {/* Grafik Pemasukan Harian */}
             <View style={styles.card}>
               <Text style={styles.sectionTitle}>Grafik Pendapatan Harian</Text>
               {chartData.length === 0 ? (
@@ -624,7 +678,6 @@ export default function FinancialReportScreen() {
               )}
             </View>
 
-            {/* Daftar Detail Transaksi Lunas */}
             <View style={styles.card}>
               <Text style={styles.sectionTitle}>Detail Transaksi Lunas</Text>
               {transactions.length === 0 ? (

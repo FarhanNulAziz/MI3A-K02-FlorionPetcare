@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Service;
 use App\Models\Transaction;
+use App\Models\User;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
@@ -14,16 +15,8 @@ use Illuminate\Validation\ValidationException;
 
 class TransactionController extends Controller
 {
-    /**
-     * Menampilkan daftar transaksi.
-     *
-     * Versi minimal US-1005; diperluas di US-1006 (filter tanggal/pasien).
-     * Perluasan US-1006: filter berdasarkan status pembayaran, tanggal mulai, tanggal akhir, dan nama pasien.
-     * Filter nama pasien akan mencari di nama pasien dan nama pemilik.
-     */
     public function index(Request $request)
     {
-        // Refactor US-1005/US-1006: filter status divalidasi agar nilai selain lunas/belum ditolak.
         $request->validate([
             'payment_status' => ['nullable', Rule::in(['lunas', 'belum'])],
         ], [
@@ -50,7 +43,6 @@ class TransactionController extends Controller
             });
         }
 
-        // Refactor: sertakan nama pelunas pada tiap transaksi tanpa mengubah paid_by (ID).
         $transactions = $query->get()->map(
             fn (Transaction $transaction) => $this->withPayerName($transaction)
         );
@@ -64,16 +56,10 @@ class TransactionController extends Controller
         ]);
     }
 
-    /**
-     * Menampilkan detail satu transaksi.
-     *
-     * Versi minimal US-1005; diperluas di US-1006 (filter tanggal/pasien).
-     */
     public function show(Transaction $transaction)
     {
         return response()->json([
             'success' => true,
-            // Refactor: samakan field pembayaran dengan index (paid_by_name).
             'data' => $this->withPayerName($transaction->load([
                 'patient.owner',
                 'details.service',
@@ -83,9 +69,6 @@ class TransactionController extends Controller
         ]);
     }
 
-    /**
-     * Menyimpan transaksi pembayaran baru.
-     */
     public function store(Request $request)
     {
         $validated = $request->validate([
@@ -95,7 +78,7 @@ class TransactionController extends Controller
             'notes' => ['nullable', 'string'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.service_id' => ['required', 'integer', 'exists:services,id'],
-            'items.*.quantity' => ['nullable', 'integer', 'min:1'],
+            'items.*.quantity' => ['nullable', 'integer', 'min:1', 'max:1000'],
             'items.*.price' => ['nullable', 'numeric', 'min:1', 'max:99999999.99'],
         ], [
             'patient_id.required' => 'Pasien wajib dipilih.',
@@ -113,9 +96,10 @@ class TransactionController extends Controller
             'items.*.service_id.exists' => 'Layanan tidak ditemukan.',
             'items.*.quantity.integer' => 'Jumlah layanan harus berupa bilangan bulat.',
             'items.*.quantity.min' => 'Jumlah layanan minimal 1.',
+            'items.*.quantity.max' => 'Jumlah layanan maksimal 1000.',
             'items.*.price.numeric' => 'Harga layanan harus berupa angka.',
             'items.*.price.min' => 'Harga layanan harus lebih dari 0.',
-            'items.*.price.max' => 'Harga layanan terlalu besar.',
+            'items.*.price.max' => 'Harga layanan maksimal Rp 99.999.999,99.',
         ]);
 
         $user = $request->user();
@@ -124,7 +108,6 @@ class TransactionController extends Controller
             ? (int) $validated['medical_record_id']
             : null;
 
-        // Hanya panggil EMR bila admin memang menghubungkan rekam medis.
         if ($medicalRecordId !== null) {
             $this->ensureMedicalRecordBelongsToPatient(
                 $request,
@@ -133,7 +116,6 @@ class TransactionController extends Controller
             );
         }
 
-        // Simpan indeks asli agar pesan error harga relatif menunjuk item yang benar.
         $requestedItems = [];
         foreach ($validated['items'] as $index => $item) {
             $requestedItems[] = [
@@ -156,8 +138,6 @@ class TransactionController extends Controller
                 ->get()
                 ->keyBy('id');
 
-            // Layanan harga tetap digabungkan per service_id; layanan relatif
-            // hanya digabungkan ketika service_id dan harganya sama.
             $groups = [];
 
             foreach ($requestedItems as $item) {
@@ -228,6 +208,12 @@ class TransactionController extends Controller
                 ]);
             }
 
+            if ($total > 99999999.99) {
+                throw ValidationException::withMessages([
+                    'total_amount' => 'Total transaksi melebihi batas maksimum Rp 99.999.999,99.',
+                ]);
+            }
+
             $isPaid = $validated['payment_status'] === 'lunas';
 
             $transaction = Transaction::create([
@@ -259,8 +245,66 @@ class TransactionController extends Controller
     }
 
     /**
-     * Melunasi transaksi yang masih berstatus "belum".
+     * Menerima antrean tagihan otomatis dari microservice Farmasi & Rawat Inap.
      */
+    public function autoQueue(Request $request)
+    {
+        $validated = $request->validate([
+            'source' => ['required', 'string', Rule::in(['pharmacy', 'inpatient'])],
+            'reference_id' => ['required', 'integer'],
+            'patient_id' => ['required', 'integer', 'exists:patients,id'],
+            'medical_record_id' => ['nullable', 'integer'],
+            'description' => ['nullable', 'string'],
+            'total_amount' => ['required', 'numeric', 'min:0'],
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.name' => ['required', 'string'],
+            'items.*.quantity' => ['required', 'integer', 'min:1'],
+            'items.*.unit_price' => ['required', 'numeric', 'min:0'],
+            'items.*.subtotal' => ['required', 'numeric', 'min:0'],
+        ]);
+
+        $totalAmount = round((float) $validated['total_amount'], 2);
+        if ($totalAmount <= 0) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Total 0, tidak membuat tagihan.',
+            ]);
+        }
+
+        $transaction = DB::transaction(function () use ($validated, $totalAmount) {
+            $fallbackUserId = User::where('role', 'admin')->value('id')
+                ?? User::value('id');
+            $fallbackServiceId = Service::value('id');
+
+            $trx = Transaction::create([
+                'patient_id' => (int) $validated['patient_id'],
+                'medical_record_id' => $validated['medical_record_id'] ?? null,
+                'user_id' => $fallbackUserId,
+                'total_amount' => $totalAmount,
+                'payment_status' => 'belum',
+                'notes' => $validated['description'] ?? "Tagihan otomatis ({$validated['source']} #{$validated['reference_id']})",
+            ]);
+
+            foreach ($validated['items'] as $item) {
+                $trx->details()->create([
+                    'service_id' => $fallbackServiceId,
+                    'service_name' => $item['name'],
+                    'price' => round((float) $item['unit_price'], 2),
+                    'quantity' => (int) $item['quantity'],
+                    'subtotal' => round((float) $item['subtotal'], 2),
+                ]);
+            }
+
+            return $trx;
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Tagihan berhasil masuk ke antrean kasir admin.',
+            'data' => $transaction->load('details'),
+        ], 201);
+    }
+
     public function pay(Request $request, Transaction $transaction)
     {
         $user = $request->user();
@@ -297,10 +341,6 @@ class TransactionController extends Controller
         ]);
     }
 
-    /**
-     * Menambahkan nama admin pelunas sebagai atribut turunan.
-     * paid_by tetap berupa ID agar response lama tidak berubah.
-     */
     private function withPayerName(Transaction $transaction): Transaction
     {
         $transaction->setAttribute('paid_by_name', $transaction->payer?->name);
@@ -308,10 +348,6 @@ class TransactionController extends Controller
         return $transaction;
     }
 
-    /**
-     * Memastikan rekam medis yang dikirim benar milik pasien terkait.
-     * Rekam medis berada di EMR Service sehingga dicek lewat HTTP.
-     */
     private function ensureMedicalRecordBelongsToPatient(
         Request $request,
         int $patientId,
@@ -333,7 +369,6 @@ class TransactionController extends Controller
         }
 
         if (! $response->successful()) {
-            // EMR menjawab tapi rekam medis tidak ada untuk pasien tersebut.
             if ($response->status() === 404) {
                 throw ValidationException::withMessages([
                     'medical_record_id' => 'Rekam medis tidak ditemukan untuk pasien ini.',
@@ -359,9 +394,6 @@ class TransactionController extends Controller
         }
     }
 
-    /**
-     * Mengembalikan 503 saat EMR Service tidak dapat diakses.
-     */
     private function throwEmrUnavailable(): never
     {
         throw new HttpResponseException(

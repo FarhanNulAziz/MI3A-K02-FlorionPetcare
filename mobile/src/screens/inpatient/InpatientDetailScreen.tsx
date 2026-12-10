@@ -9,6 +9,7 @@ import {
   getHospitalizationDetail,
   addDailyMonitoring,
   dischargeInpatient,
+  getPatientsList,
 } from '../../services/inpatientService';
 import { getUser } from '../../utils/storage';
 
@@ -59,8 +60,22 @@ export default function InpatientDetailScreen() {
         router.replace('/(tabs)');
         return;
       }
-      const res = await getHospitalizationDetail(hospId);
-      setDetail(res.data || res);
+
+      const [res, patientRes] = await Promise.all([
+        getHospitalizationDetail(hospId),
+        getPatientsList().catch(() => []),
+      ]);
+
+      const raw = res?.data || res;
+      const patientList = Array.isArray(patientRes)
+        ? patientRes
+        : (Array.isArray(patientRes?.data) ? patientRes.data : []);
+      const matchedPatient = patientList.find((p: any) => Number(p.id) === Number(raw?.patient_id));
+
+      setDetail({
+        ...raw,
+        patient: raw?.patient || matchedPatient || null,
+      });
     } catch {
       notify('Error', 'Gagal memuat detail rawat inap.');
     } finally {
@@ -116,10 +131,10 @@ export default function InpatientDetailScreen() {
     setSubmitting(true);
     try {
       const res = await dischargeInpatient(hospId, { discharge_date: dischargeDate });
-      const bill = res.billing_summary;
+      const bill = res?.billing_summary;
       const summaryText = bill
         ? `Lama rawat: ${bill.total_days} hari\nTotal biaya inap: Rp ${Number(bill.total_cost).toLocaleString('id-ID')}`
-        : 'Pasien telah dipulangkan.';
+        : `Lama rawat: ${res?.days || 1} hari\nTotal biaya inap: Rp ${Number(res?.total_cost || 0).toLocaleString('id-ID')}`;
       notify('Pasien Pulang (Discharge)', summaryText);
       loadDetail();
     } catch (error: any) {
@@ -137,8 +152,12 @@ export default function InpatientDetailScreen() {
     );
   }
 
-  const isInpatient = detail.status === 'inpatient';
-  const monitorings = detail.daily_monitorings || [];
+  const isInpatient = detail.status === 'admitted' || detail.status === 'inpatient';
+  const monitorings = detail.monitorings || detail.daily_monitorings || [];
+  const cageLabel = detail.cage
+    ? `${detail.cage.code} (${detail.cage.cage_type || 'Standard'})`
+    : (detail.cage_number || `#${detail.cage_id}`);
+  const dailyRate = Number(detail.cage?.daily_rate ?? detail.package_price_per_day ?? 0);
 
   return (
     <SafeAreaView style={styles.container}>
@@ -163,17 +182,29 @@ export default function InpatientDetailScreen() {
           <Text style={styles.subText}>Pemilik: {detail.patient?.owner?.name || '-'}</Text>
 
           <View style={styles.divider} />
-          <Text style={styles.infoLine}>Kandang: <Text style={styles.bold}>{detail.cage_number}</Text></Text>
-          <Text style={styles.infoLine}>Tanggal Masuk: <Text style={styles.bold}>{detail.admission_date}</Text></Text>
+          <Text style={styles.infoLine}>Kandang: <Text style={styles.bold}>{cageLabel}</Text></Text>
+          <Text style={styles.infoLine}>
+            Tanggal Masuk: <Text style={styles.bold}>{String(detail.admission_date || '').replace('T', ' ').slice(0, 16)}</Text>
+          </Text>
           {detail.discharge_date && (
-            <Text style={styles.infoLine}>Tanggal Pulang: <Text style={styles.bold}>{detail.discharge_date}</Text></Text>
+            <Text style={styles.infoLine}>
+              Tanggal Pulang: <Text style={styles.bold}>{String(detail.discharge_date).replace('T', ' ').slice(0, 16)}</Text>
+            </Text>
           )}
           <Text style={styles.infoLine}>
-            Tarif Harian: <Text style={[styles.bold, { color: '#0D9488' }]}>Rp {Number(detail.package_price_per_day).toLocaleString('id-ID')}/hari</Text>
+            Tarif Harian: <Text style={[styles.bold, { color: '#0D9488' }]}>Rp {dailyRate.toLocaleString('id-ID')}/hari</Text>
           </Text>
+          {!isInpatient && detail.total_cost > 0 && (
+            <Text style={styles.infoLine}>
+              Total Biaya ({detail.total_days || 1} hari):{' '}
+              <Text style={[styles.bold, { color: '#0F766E' }]}>
+                Rp {Number(detail.total_cost).toLocaleString('id-ID')}
+              </Text>
+            </Text>
+          )}
         </View>
 
-        {/* Form Daily Monitoring (Hanya saat status inpatient) */}
+        {/* Form Daily Monitoring (Hanya saat status admitted/inpatient) */}
         {isInpatient && (
           <View style={styles.card}>
             <Text style={styles.sectionTitle}>Catat Daily Monitoring</Text>
@@ -285,11 +316,19 @@ export default function InpatientDetailScreen() {
           ) : (
             monitorings.map((m: any) => (
               <View key={m.id} style={styles.monItem}>
-                <Text style={styles.monDate}>{m.monitoring_date}</Text>
-                <Text style={styles.monLine}>Nafsu Makan: {m.appetite || '-'} • PIP: {m.pip || '-'} • PUP: {m.pup || '-'}</Text>
-                <Text style={styles.monLine}>
-                  Muntah: {m.vomiting ? 'Ya' : 'Tidak'} • Diare: {m.diarrhea ? 'Ya' : 'Tidak'}
+                <Text style={styles.monDate}>
+                  {String(m.recorded_at || m.monitoring_date || '').replace('T', ' ').slice(0, 16)}
                 </Text>
+                {m.feeding_notes ? (
+                  <Text style={styles.monLine}>{m.feeding_notes}</Text>
+                ) : (
+                  <Text style={styles.monLine}>
+                    Nafsu Makan: {m.appetite || '-'} • PIP: {m.pip || '-'} • PUP: {m.pup || '-'}
+                  </Text>
+                )}
+                {m.medication_given ? (
+                  <Text style={styles.monLine}>{m.medication_given}</Text>
+                ) : null}
                 {m.notes ? <Text style={styles.monNotes}>Catatan: {m.notes}</Text> : null}
               </View>
             ))
