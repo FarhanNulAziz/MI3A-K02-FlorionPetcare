@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import { Stack, usePathname } from 'expo-router';
+import DesktopSidebar from '../components/DesktopSidebar';
 
 export default function RootLayout() {
   const pathname = usePathname();
@@ -52,7 +53,8 @@ export default function RootLayout() {
   }, [pathname]);
 
   return (
-    <Stack screenOptions={{ headerShown: false }}>
+    <DesktopSidebar>
+      <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="login" options={{ headerShown: false }} />
       <Stack.Screen name="register" options={{ headerShown: false }} />
@@ -71,5 +73,6 @@ export default function RootLayout() {
       <Stack.Screen name="riwayat-transaksi" options={{ headerShown: false }} />
       <Stack.Screen name="laporan-kunjungan" options={{ headerShown: false }} />
     </Stack>
+    </DesktopSidebar>
   );
 }

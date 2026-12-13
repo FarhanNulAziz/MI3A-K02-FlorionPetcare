@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
+import ResponsiveContainer from '../../components/ResponsiveContainer';
 import {
+  useWindowDimensions,
   View, Text, TextInput, TouchableOpacity, StyleSheet,
   ScrollView, ActivityIndicator, KeyboardAvoidingView, Platform, Alert
 } from 'react-native';
@@ -7,6 +9,8 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { createSOAPRecord } from '../../services/emrService';
 
 export default function SOAPFormScreen() {
+  const { width } = useWindowDimensions();
+  const isDesktop = Platform.OS === 'web' && width >= 900;
   const router = useRouter();
   const { patientId, patientName } = useLocalSearchParams();
 
@@ -107,7 +111,8 @@ export default function SOAPFormScreen() {
         <Text style={styles.topBarTitle}>Diagnostik SOAP</Text>
       </View>
 
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={[styles.content, isDesktop && { backgroundColor: '#FFFFFF', borderRadius: 16, padding: 28, marginTop: 8, marginBottom: 32, borderWidth: 1, borderColor: '#E5E7EB', shadowColor: '#000', shadowOpacity: 0.04, shadowRadius: 12 }]} keyboardShouldPersistTaps="handled">
+      <ResponsiveContainer maxWidth={960}>
         <View style={styles.patientBanner}>
           <Text style={styles.patientEmoji}>{'\u{1FA7A}'}</Text>
           <View style={{ flex: 1 }}>
@@ -163,7 +168,8 @@ export default function SOAPFormScreen() {
             <Text style={styles.saveButtonText}>Simpan Catatan SOAP</Text>
           )}
         </TouchableOpacity>
-      </ScrollView>
+          </ResponsiveContainer>
+    </ScrollView>
     </KeyboardAvoidingView>
   );
 }

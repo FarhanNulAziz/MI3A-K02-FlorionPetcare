@@ -7,6 +7,7 @@ import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 export default function LandingPage() {
+  if (typeof window !== 'undefined' && window.sessionStorage) { window.sessionStorage.setItem('fp_public_landing', '1'); }
   const router = useRouter();
   const { width } = useWindowDimensions();
   const isDesktop = width > 768;

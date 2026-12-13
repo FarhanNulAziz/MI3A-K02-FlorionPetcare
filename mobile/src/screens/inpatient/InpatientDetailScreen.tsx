@@ -1,5 +1,7 @@
 import React, { useCallback, useState } from 'react';
+import ResponsiveContainer from '../../components/ResponsiveContainer';
 import {
+  useWindowDimensions,
   View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView,
   ActivityIndicator, SafeAreaView, Switch, Platform, Alert
 } from 'react-native';
@@ -18,6 +20,8 @@ const APPETITE_OPTIONS = ['Baik / Lahap', 'Menurun', 'Tidak Mau Makan'];
 const EXCRETION_OPTIONS = ['Normal', 'Sedikit', 'Tidak Ada'];
 
 export default function InpatientDetailScreen() {
+  const { width } = useWindowDimensions();
+  const isDesktop = Platform.OS === 'web' && width >= 900;
   const router = useRouter();
   const { id } = useLocalSearchParams();
   const hospId = Number(Array.isArray(id) ? id[0] : id);
@@ -161,12 +165,21 @@ export default function InpatientDetailScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
+      <ResponsiveContainer maxWidth={1080}>
+      {isDesktop ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 20, paddingBottom: 8 }}>
+          <TouchableOpacity onPress={() => router.back()} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: '#E5E7EB' }}>
+            <Text style={{ color: '#0D9488', fontWeight: '700', fontSize: 14 }}>← Kembali</Text>
+          </TouchableOpacity>
+        </View>
+      ) : (
+        <View style={styles.header}>
         <TouchableOpacity onPress={() => (router.canGoBack() ? router.back() : router.replace('/inpatient'))}>
           <Text style={styles.backText}>← Kembali</Text>
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Detail Rawat Inap</Text>
       </View>
+      )}
 
       <ScrollView contentContainerStyle={styles.content}>
         {/* Kartu Ringkasan Pasien */}
@@ -379,6 +392,7 @@ export default function InpatientDetailScreen() {
           </View>
         )}
       </ScrollView>
+          </ResponsiveContainer>
     </SafeAreaView>
   );
 }

@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
+import ResponsiveContainer from '../../components/ResponsiveContainer';
 import {
+  useWindowDimensions,
   ActivityIndicator,
   KeyboardAvoidingView,
   Modal,
@@ -11,7 +13,7 @@ import {
   TextInput,
   TouchableOpacity,
   View,
-} from "react-native";
+} from 'react-native';
 import { useRouter } from "expo-router";
 
 import api from "../../config/api";
@@ -110,6 +112,8 @@ const getItemSubtotal = (item: CartItem) =>
   getItemPrice(item) * item.quantity;
 
 export default function PosScreen() {
+  const { width } = useWindowDimensions();
+  const isDesktop = Platform.OS === 'web' && width >= 900;
   const router = useRouter();
 
   const [role, setRole] = useState<string | null>(null);
@@ -489,357 +493,470 @@ export default function PosScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={handleBack} style={styles.backBtn}>
-          <Text style={styles.backText}>← Kembali</Text>
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Kasir / Transaksi</Text>
-      </View>
+      <ResponsiveContainer maxWidth={1080}>
+        {!isDesktop && (
+          <View style={styles.header}>
+            <TouchableOpacity onPress={handleBack} style={styles.backBtn}>
+              <Text style={styles.backText}>← Kembali</Text>
+            </TouchableOpacity>
+            <Text style={styles.headerTitle}>Kasir / Transaksi</Text>
+          </View>
+        )}
 
-      {!isAllowed ? (
-        <View style={styles.center}>
-          <Text style={styles.emptyText}>Anda tidak memiliki akses ke halaman ini.</Text>
-        </View>
-      ) : (
         <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          style={{ flex: 1 }}
+          style={{ flex: 1, width: '100%' }}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
-          <ScrollView contentContainerStyle={styles.scroll}>
-            {/* 1. Pilih pasien */}
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>1. Pilih Pasien</Text>
+          <View
+            style={
+              isDesktop
+                ? {
+                    flex: 1,
+                    width: '100%',
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                    alignItems: 'flex-start',
+                    paddingTop: 20,
+                  }
+                : { flex: 1, width: '100%' }
+            }
+          >
+            {/* Kolom Kiri (63% di Desktop): 1. Pasien, 2. Layanan, 3. Keranjang, 4. Rekam Medis */}
+            <View style={isDesktop ? { width: '63%', height: '100%' } : { flex: 1 }}>
+              <ScrollView
+                contentContainerStyle={[
+                  styles.scroll,
+                  isDesktop && { padding: 0, paddingBottom: 40, maxWidth: '100%', width: '100%' },
+                ]}
+                keyboardShouldPersistTaps="handled"
+              >
+                {/* 1. Pilih pasien */}
+                <View style={styles.section}>
+                  <Text style={styles.sectionTitle}>1. Pilih Pasien</Text>
 
-              {selectedPatient ? (
-                <View style={styles.selectedPatientCard}>
-                  <View style={styles.avatar}>
-                    <Text style={styles.avatarText}>
-                      {getSpeciesEmoji(selectedPatient.species)}
-                    </Text>
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.selectedPatientName}>{selectedPatient.name}</Text>
-                    <Text style={styles.selectedPatientMeta}>
-                      {selectedPatient.species || "Hewan"}
-                      {selectedPatient.breed ? ` • ${selectedPatient.breed}` : ""}
-                    </Text>
-                    <Text style={styles.selectedPatientOwner}>
-                      Pemilik: {selectedPatient.owner?.name || "-"}
-                    </Text>
-                  </View>
-                  <TouchableOpacity style={styles.changeBtn} onPress={handleChangePatient}>
-                    <Text style={styles.changeBtnText}>Ganti</Text>
-                  </TouchableOpacity>
+                  {selectedPatient ? (
+                    <View style={styles.selectedPatientCard}>
+                      <View style={styles.avatar}>
+                        <Text style={styles.avatarText}>
+                          {getSpeciesEmoji(selectedPatient.species)}
+                        </Text>
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.selectedPatientName}>
+                          {selectedPatient.name}
+                        </Text>
+                        <Text style={styles.selectedPatientMeta}>
+                          {selectedPatient.species || 'Hewan'}
+                        </Text>
+                        <Text style={styles.selectedPatientOwner}>
+                          Pemilik: {selectedPatient.owner?.name || '-'}
+                        </Text>
+                      </View>
+                      <TouchableOpacity
+                        style={styles.changeBtn}
+                        onPress={handleChangePatient}
+                      >
+                        <Text style={styles.changeBtnText}>Ganti</Text>
+                      </TouchableOpacity>
+                    </View>
+                  ) : (
+                    <>
+                      <View style={styles.searchWrap}>
+                        <Text style={styles.searchIcon}>🔍</Text>
+                        <TextInput
+                          style={styles.searchInput}
+                          value={patientSearch}
+                          onChangeText={setPatientSearch}
+                          placeholder="Cari nama hewan..."
+                          placeholderTextColor="#9CA3AF"
+                        />
+                        {patientSearch.length > 0 && (
+                          <TouchableOpacity
+                            onPress={() => setPatientSearch('')}
+                            style={styles.clearBtn}
+                          >
+                            <Text style={styles.clearIcon}>✕</Text>
+                          </TouchableOpacity>
+                        )}
+                      </View>
+
+                      {loadingPatients ? (
+                        <ActivityIndicator color="#0D9488" style={{ marginVertical: 12 }} />
+                      ) : patientsError ? (
+                        renderErrorBox(patientsError, () =>
+                          loadPatients(debouncedPatientSearch),
+                        )
+                      ) : patients.length === 0 ? (
+                        <Text style={styles.emptyText}>Data pasien tidak ditemukan.</Text>
+                      ) : (
+                        <View style={styles.listWrap}>
+                          {patients.map((patient) => (
+                            <TouchableOpacity
+                              key={patient.id}
+                              style={styles.patientCard}
+                              onPress={() => handleSelectPatient(patient)}
+                            >
+                              <View style={styles.avatar}>
+                                <Text style={styles.avatarText}>
+                                  {getSpeciesEmoji(patient.species)}
+                                </Text>
+                              </View>
+                              <View style={{ flex: 1 }}>
+                                <Text style={styles.patientName}>{patient.name}</Text>
+                                <Text style={styles.patientMeta}>
+                                  {patient.species || 'Hewan'} • Pemilik:{' '}
+                                  {patient.owner?.name || '-'}
+                                </Text>
+                              </View>
+                              <Text style={styles.pickText}>Pilih</Text>
+                            </TouchableOpacity>
+                          ))}
+                        </View>
+                      )}
+                    </>
+                  )}
                 </View>
-              ) : (
-                <>
+
+                {/* 2. Pilih layanan */}
+                <View style={styles.section}>
+                  <Text style={styles.sectionTitle}>2. Tambah Layanan</Text>
+
                   <View style={styles.searchWrap}>
                     <Text style={styles.searchIcon}>🔍</Text>
                     <TextInput
                       style={styles.searchInput}
-                      value={patientSearch}
-                      onChangeText={setPatientSearch}
-                      placeholder="Cari nama hewan..."
+                      value={serviceSearch}
+                      onChangeText={setServiceSearch}
+                      placeholder="Cari nama layanan..."
                       placeholderTextColor="#9CA3AF"
                     />
-                    {patientSearch.length > 0 && (
-                      <TouchableOpacity onPress={() => setPatientSearch("")} style={styles.clearBtn}>
+                    {serviceSearch.length > 0 && (
+                      <TouchableOpacity
+                        onPress={() => setServiceSearch('')}
+                        style={styles.clearBtn}
+                      >
                         <Text style={styles.clearIcon}>✕</Text>
                       </TouchableOpacity>
                     )}
                   </View>
 
-                  {loadingPatients ? (
+                  {loadingServices ? (
                     <ActivityIndicator color="#0D9488" style={{ marginVertical: 12 }} />
-                  ) : patientsError ? (
-                    renderErrorBox(patientsError, () => loadPatients(debouncedPatientSearch))
-                  ) : patients.length === 0 ? (
-                    <Text style={styles.emptyText}>Data pasien tidak ditemukan.</Text>
+                  ) : servicesError ? (
+                    renderErrorBox(servicesError, () =>
+                      loadServices(debouncedServiceSearch),
+                    )
+                  ) : services.length === 0 ? (
+                    <Text style={styles.emptyText}>Layanan aktif tidak ditemukan.</Text>
                   ) : (
                     <View style={styles.listWrap}>
-                      {patients.map((patient) => (
-                        <TouchableOpacity
-                          key={patient.id}
-                          style={styles.patientCard}
-                          onPress={() => handleSelectPatient(patient)}
-                        >
-                          <View style={styles.avatar}>
-                            <Text style={styles.avatarText}>
-                              {getSpeciesEmoji(patient.species)}
-                            </Text>
-                          </View>
-                          <View style={{ flex: 1 }}>
-                            <Text style={styles.patientName}>{patient.name}</Text>
-                            <Text style={styles.patientMeta}>
-                              {patient.species || "Hewan"} • Pemilik: {patient.owner?.name || "-"}
-                            </Text>
-                          </View>
-                          <Text style={styles.pickText}>Pilih</Text>
-                        </TouchableOpacity>
-                      ))}
+                      {services.map((service) => {
+                        const inCart = cart.find(
+                          (item) => item.service.id === service.id,
+                        );
+
+                        return (
+                          <TouchableOpacity
+                            key={service.id}
+                            style={styles.serviceCard}
+                            onPress={() => addService(service)}
+                          >
+                            <View style={{ flex: 1 }}>
+                              <Text style={styles.serviceName}>{service.name}</Text>
+                              {isRelativeService(service) ? (
+                                <Text style={styles.servicePriceRelative}>
+                                  Harga relatif — isi saat transaksi
+                                </Text>
+                              ) : (
+                                <Text style={styles.servicePrice}>
+                                  {formatRupiah(service.price)}
+                                </Text>
+                              )}
+                              {service.description ? (
+                                <Text style={styles.serviceDesc} numberOfLines={1}>
+                                  {service.description}
+                                </Text>
+                              ) : null}
+                            </View>
+                            <View style={styles.addBtn}>
+                              <Text style={styles.addBtnText}>
+                                {inCart ? `+${inCart.quantity}` : '+ Tambah'}
+                              </Text>
+                            </View>
+                          </TouchableOpacity>
+                        );
+                      })}
                     </View>
                   )}
-                </>
-              )}
-            </View>
-
-            {/* 2. Pilih layanan */}
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>2. Tambah Layanan</Text>
-
-              <View style={styles.searchWrap}>
-                <Text style={styles.searchIcon}>🔍</Text>
-                <TextInput
-                  style={styles.searchInput}
-                  value={serviceSearch}
-                  onChangeText={setServiceSearch}
-                  placeholder="Cari nama layanan..."
-                  placeholderTextColor="#9CA3AF"
-                />
-                {serviceSearch.length > 0 && (
-                  <TouchableOpacity onPress={() => setServiceSearch("")} style={styles.clearBtn}>
-                    <Text style={styles.clearIcon}>✕</Text>
-                  </TouchableOpacity>
-                )}
-              </View>
-
-              {loadingServices ? (
-                <ActivityIndicator color="#0D9488" style={{ marginVertical: 12 }} />
-              ) : servicesError ? (
-                renderErrorBox(servicesError, () => loadServices(debouncedServiceSearch))
-              ) : services.length === 0 ? (
-                <Text style={styles.emptyText}>Layanan aktif tidak ditemukan.</Text>
-              ) : (
-                <View style={styles.listWrap}>
-                  {services.map((service) => {
-                    const inCart = cart.find((item) => item.service.id === service.id);
-
-                    return (
-                      <TouchableOpacity
-                        key={service.id}
-                        style={styles.serviceCard}
-                        onPress={() => addService(service)}
-                      >
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.serviceName}>{service.name}</Text>
-                          {isRelativeService(service) ? (
-                            <Text style={styles.servicePriceRelative}>
-                              Harga relatif — isi saat transaksi
-                            </Text>
-                          ) : (
-                            <Text style={styles.servicePrice}>
-                              {formatRupiah(service.price)}
-                            </Text>
-                          )}
-                          {service.description ? (
-                            <Text style={styles.serviceDesc} numberOfLines={1}>
-                              {service.description}
-                            </Text>
-                          ) : null}
-                        </View>
-                        <View style={styles.addBtn}>
-                          <Text style={styles.addBtnText}>
-                            {inCart ? `+${inCart.quantity}` : "+ Tambah"}
-                          </Text>
-                        </View>
-                      </TouchableOpacity>
-                    );
-                  })}
                 </View>
-              )}
-            </View>
 
-            {/* 3. Keranjang */}
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>3. Keranjang</Text>
+                {/* 3. Keranjang */}
+                <View style={styles.section}>
+                  <Text style={styles.sectionTitle}>3. Keranjang</Text>
 
-              {cart.length === 0 ? (
-                <View style={styles.emptyCart}>
-                  <Text style={styles.emptyCartIcon}>🧾</Text>
-                  <Text style={styles.emptyText}>
-                    Keranjang masih kosong. Tambahkan layanan terlebih dahulu.
-                  </Text>
-                </View>
-              ) : (
-                <>
-                  {cart.map((item) => {
-                    const relative = isRelativeService(item.service);
-                    const incomplete = relative && getItemPrice(item) <= 0;
+                  {cart.length === 0 ? (
+                    <View style={styles.emptyCart}>
+                      <Text style={styles.emptyCartIcon}>🧾</Text>
+                      <Text style={styles.emptyText}>
+                        Keranjang masih kosong. Tambahkan layanan terlebih dahulu.
+                      </Text>
+                    </View>
+                  ) : (
+                    <>
+                      {cart.map((item) => {
+                        const relative = isRelativeService(item.service);
+                        const incomplete = relative && getItemPrice(item) <= 0;
 
-                    return (
-                    <View
-                      key={item.service.id}
-                      style={[styles.cartItem, incomplete && styles.cartItemIncomplete]}
-                    >
-                      <View style={{ flex: 1 }}>
-                        <Text style={[styles.cartName, incomplete && styles.cartNameIncomplete]}>
-                          {item.service.name}
+                        return (
+                          <View
+                            key={item.service.id}
+                            style={[
+                              styles.cartItem,
+                              incomplete && styles.cartItemIncomplete,
+                            ]}
+                          >
+                            <View style={{ flex: 1 }}>
+                              <Text
+                                style={[
+                                  styles.cartName,
+                                  incomplete && styles.cartNameIncomplete,
+                                ]}
+                              >
+                                {item.service.name}
+                              </Text>
+                              {relative ? (
+                                <View style={styles.manualPriceWrap}>
+                                  <Text style={styles.manualPriceLabel}>
+                                    Harga (Rp)
+                                  </Text>
+                                  <TextInput
+                                    style={[
+                                      styles.manualPriceInput,
+                                      incomplete && styles.manualPriceInputError,
+                                    ]}
+                                    value={
+                                      item.manualPrice
+                                        ? formatRupiah(
+                                            normalizeManualPrice(item.manualPrice),
+                                          )
+                                        : ''
+                                    }
+                                    onChangeText={(text) =>
+                                      setManualPrice(item.service.id, text)
+                                    }
+                                    keyboardType="numeric"
+                                    placeholder="Belum diisi"
+                                    placeholderTextColor="#DC2626"
+                                    maxLength={15}
+                                  />
+                                  <Text
+                                    style={[
+                                      styles.cartPrice,
+                                      incomplete
+                                        ? styles.cartPriceIncomplete
+                                        : undefined,
+                                    ]}
+                                  >
+                                    {incomplete
+                                      ? 'Belum lengkap'
+                                      : `Subtotal ${formatRupiah(getItemSubtotal(item))}`}
+                                  </Text>
+                                </View>
+                              ) : (
+                                <Text style={styles.cartPrice}>
+                                  {formatRupiah(getItemSubtotal(item))}
+                                </Text>
+                              )}
+                            </View>
+
+                            <View style={styles.stepper}>
+                              <TouchableOpacity
+                                style={styles.stepBtn}
+                                onPress={() => changeQuantity(item.service.id, -1)}
+                              >
+                                <Text style={styles.stepBtnText}>−</Text>
+                              </TouchableOpacity>
+                              <Text style={styles.stepValue}>{item.quantity}</Text>
+                              <TouchableOpacity
+                                style={styles.stepBtn}
+                                onPress={() => changeQuantity(item.service.id, 1)}
+                              >
+                                <Text style={styles.stepBtnText}>+</Text>
+                              </TouchableOpacity>
+                            </View>
+
+                            <TouchableOpacity
+                              style={styles.removeBtn}
+                              onPress={() => removeService(item.service.id)}
+                            >
+                              <Text style={styles.removeText}>Hapus</Text>
+                            </TouchableOpacity>
+                          </View>
+                        );
+                      })}
+
+                      <View style={styles.totalRow}>
+                        <Text style={styles.totalLabel}>Total</Text>
+                        <Text
+                          style={[
+                            styles.totalValue,
+                            !canSubmitCart && styles.totalValueIncomplete,
+                          ]}
+                        >
+                          {incompleteItems.length > 0
+                            ? 'Belum lengkap'
+                            : formatRupiah(cartTotal)}
                         </Text>
-                        {relative ? (
-                          <View style={styles.manualPriceWrap}>
-                            <Text style={styles.manualPriceLabel}>Harga (Rp)</Text>
-                            <TextInput
-                              style={[
-                                styles.manualPriceInput,
-                                incomplete && styles.manualPriceInputError,
-                              ]}
-                              value={
-                                item.manualPrice
-                                  ? formatRupiah(normalizeManualPrice(item.manualPrice))
-                                  : ""
-                              }
-                              onChangeText={(text) => setManualPrice(item.service.id, text)}
-                              keyboardType="numeric"
-                              placeholder="Belum diisi"
-                              placeholderTextColor="#DC2626"
-                              maxLength={15}
-                            />
+                      </View>
+                      {cartWarning ? (
+                        <Text style={styles.cartWarning}>{cartWarning}</Text>
+                      ) : null}
+                      <Text style={styles.totalHint}>
+                        Total final dihitung ulang oleh server. Harga layanan relatif
+                        memakai nominal yang Anda isi.
+                      </Text>
+                    </>
+                  )}
+                </View>
+
+                {/* 4. Rekam medis opsional */}
+                <View style={styles.section}>
+                  <Text style={styles.sectionTitle}>
+                    4. Hubungkan Rekam Medis (Opsional)
+                  </Text>
+
+                  {!selectedPatient ? (
+                    <Text style={styles.emptyText}>
+                      Pilih pasien untuk melihat rekam medisnya.
+                    </Text>
+                  ) : loadingRecords ? (
+                    <ActivityIndicator color="#0D9488" style={{ marginVertical: 12 }} />
+                  ) : recordsError ? (
+                    renderErrorBox(recordsError, () =>
+                      loadRecords(selectedPatient.id),
+                    )
+                  ) : records.length === 0 ? (
+                    <View style={styles.infoBox}>
+                      <Text style={styles.infoText}>
+                        Belum ada rekam medis. Transaksi tetap boleh dilanjutkan tanpa
+                        rekam medis.
+                      </Text>
+                    </View>
+                  ) : (
+                    <View style={styles.recordList}>
+                      <TouchableOpacity
+                        style={[
+                          styles.recordChip,
+                          selectedRecordId === null && styles.recordChipActive,
+                        ]}
+                        onPress={() => setSelectedRecordId(null)}
+                      >
+                        <Text
+                          style={[
+                            styles.recordChipTitle,
+                            selectedRecordId === null &&
+                              styles.recordChipTextActive,
+                          ]}
+                        >
+                          Tanpa rekam medis
+                        </Text>
+                      </TouchableOpacity>
+
+                      {records.map((record) => {
+                        const active = selectedRecordId === record.id;
+
+                        return (
+                          <TouchableOpacity
+                            key={record.id}
+                            style={[
+                              styles.recordChip,
+                              active && styles.recordChipActive,
+                            ]}
+                            onPress={() => setSelectedRecordId(record.id)}
+                          >
                             <Text
                               style={[
-                                styles.cartPrice,
-                                incomplete ? styles.cartPriceIncomplete : undefined,
+                                styles.recordChipTitle,
+                                active && styles.recordChipTextActive,
                               ]}
                             >
-                              {incomplete
-                                ? "Belum lengkap"
-                                : `Subtotal ${formatRupiah(getItemSubtotal(item))}`}
+                              {formatDate(record.created_at)}
                             </Text>
-                          </View>
-                        ) : (
-                          <Text style={styles.cartPrice}>
-                            {formatRupiah(getItemSubtotal(item))}
-                          </Text>
-                        )}
-                      </View>
-
-                      <View style={styles.stepper}>
-                        <TouchableOpacity
-                          style={styles.stepBtn}
-                          onPress={() => changeQuantity(item.service.id, -1)}
-                        >
-                          <Text style={styles.stepBtnText}>−</Text>
-                        </TouchableOpacity>
-                        <Text style={styles.stepValue}>{item.quantity}</Text>
-                        <TouchableOpacity
-                          style={styles.stepBtn}
-                          onPress={() => changeQuantity(item.service.id, 1)}
-                        >
-                          <Text style={styles.stepBtnText}>+</Text>
-                        </TouchableOpacity>
-                      </View>
-
-                      <TouchableOpacity
-                        style={styles.removeBtn}
-                        onPress={() => removeService(item.service.id)}
-                      >
-                        <Text style={styles.removeText}>Hapus</Text>
-                      </TouchableOpacity>
+                            <Text
+                              style={[
+                                styles.recordChipSub,
+                                active && styles.recordChipTextActive,
+                              ]}
+                              numberOfLines={1}
+                            >
+                              {summarizeAssessment(record.assessment)}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
                     </View>
-                    );
-                  })}
-
-                  <View style={styles.totalRow}>
-                    <Text style={styles.totalLabel}>Total</Text>
-                    <Text style={[styles.totalValue, !canSubmitCart && styles.totalValueIncomplete]}>
-                      {incompleteItems.length > 0 ? "Belum lengkap" : formatRupiah(cartTotal)}
-                    </Text>
-                  </View>
-                  {cartWarning ? (
-                    <Text style={styles.cartWarning}>{cartWarning}</Text>
-                  ) : null}
-                  <Text style={styles.totalHint}>
-                    Total final dihitung ulang oleh server. Harga layanan relatif memakai
-                    nominal yang Anda isi.
-                  </Text>
-                </>
-              )}
+                  )}
+                </View>
+              </ScrollView>
             </View>
 
-            {/* 4. Rekam medis opsional */}
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>4. Hubungkan Rekam Medis (Opsional)</Text>
-
-              {!selectedPatient ? (
-                <Text style={styles.emptyText}>
-                  Pilih pasien untuk melihat rekam medisnya.
-                </Text>
-              ) : loadingRecords ? (
-                <ActivityIndicator color="#0D9488" style={{ marginVertical: 12 }} />
-              ) : recordsError ? (
-                renderErrorBox(recordsError, () => loadRecords(selectedPatient.id))
-              ) : records.length === 0 ? (
-                <View style={styles.infoBox}>
-                  <Text style={styles.infoText}>
-                    Belum ada rekam medis. Transaksi tetap boleh dilanjutkan tanpa rekam medis.
-                  </Text>
-                </View>
-              ) : (
-                <View style={styles.recordList}>
-                  <TouchableOpacity
+            {/* Kolom Kanan (35% di Desktop) / Bottom Bar (Mobile): Ringkasan Pembayaran */}
+            <View style={isDesktop ? { width: '35%' } : undefined}>
+              <View
+                style={
+                  isDesktop
+                    ? {
+                        width: '100%',
+                        flexDirection: 'column',
+                        gap: 16,
+                        borderWidth: 1,
+                        borderColor: '#E5E7EB',
+                        borderRadius: 16,
+                        padding: 24,
+                        backgroundColor: '#FFFFFF',
+                        shadowColor: '#000',
+                        shadowOpacity: 0.04,
+                        shadowRadius: 10,
+                      }
+                    : styles.bottomBar
+                }
+              >
+                <View style={isDesktop ? { width: '100%' } : { flex: 1 }}>
+                  <Text style={styles.bottomLabel}>Total transaksi</Text>
+                  <Text
                     style={[
-                      styles.recordChip,
-                      selectedRecordId === null && styles.recordChipActive,
+                      styles.bottomTotal,
+                      !canSubmitCart && styles.totalValueIncomplete,
                     ]}
-                    onPress={() => setSelectedRecordId(null)}
                   >
-                    <Text
-                      style={[
-                        styles.recordChipTitle,
-                        selectedRecordId === null && styles.recordChipTextActive,
-                      ]}
-                    >
-                      Tanpa rekam medis
-                    </Text>
-                  </TouchableOpacity>
-
-                  {records.map((record) => {
-                    const active = selectedRecordId === record.id;
-
-                    return (
-                      <TouchableOpacity
-                        key={record.id}
-                        style={[styles.recordChip, active && styles.recordChipActive]}
-                        onPress={() => setSelectedRecordId(record.id)}
-                      >
-                        <Text
-                          style={[styles.recordChipTitle, active && styles.recordChipTextActive]}
-                        >
-                          {formatDate(record.created_at)}
-                        </Text>
-                        <Text
-                          style={[styles.recordChipSub, active && styles.recordChipTextActive]}
-                          numberOfLines={1}
-                        >
-                          {summarizeAssessment(record.assessment)}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
+                    {incompleteItems.length > 0
+                      ? 'Belum lengkap'
+                      : formatRupiah(cartTotal)}
+                  </Text>
+                  {cartWarning ? (
+                    <Text style={styles.bottomWarning}>{cartWarning}</Text>
+                  ) : null}
                 </View>
-              )}
-            </View>
-          </ScrollView>
 
-          <View style={styles.bottomBar}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.bottomLabel}>Total transaksi</Text>
-              <Text style={[styles.bottomTotal, !canSubmitCart && styles.totalValueIncomplete]}>
-                {incompleteItems.length > 0 ? "Belum lengkap" : formatRupiah(cartTotal)}
-              </Text>
-              {cartWarning ? (
-                <Text style={styles.bottomWarning}>{cartWarning}</Text>
-              ) : null}
+                <TouchableOpacity
+                  style={[
+                    styles.payBtn,
+                    !canSubmitCart && styles.payBtnDisabled,
+                    isDesktop && {
+                      width: '100%',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    },
+                  ]}
+                  onPress={openPaymentModal}
+                  disabled={!canSubmitCart}
+                >
+                  <Text style={styles.payBtnText}>Bayar / Simpan</Text>
+                </TouchableOpacity>
+              </View>
             </View>
-            <TouchableOpacity
-              style={[styles.payBtn, !canSubmitCart && styles.payBtnDisabled]}
-              onPress={openPaymentModal}
-              disabled={!canSubmitCart}
-            >
-              <Text style={styles.payBtnText}>Bayar / Simpan</Text>
-            </TouchableOpacity>
           </View>
         </KeyboardAvoidingView>
-      )}
 
       {/* Modal pembayaran */}
       <Modal
@@ -1021,7 +1138,7 @@ export default function PosScreen() {
         loading={alert.loading}
         onClose={closeAlert}
         onConfirm={alert.onConfirm}
-      />
+      />          </ResponsiveContainer>
     </SafeAreaView>
   );
 }

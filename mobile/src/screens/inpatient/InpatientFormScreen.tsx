@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
+import ResponsiveContainer from '../../components/ResponsiveContainer';
 import {
+  useWindowDimensions,
   View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView,
   ActivityIndicator, SafeAreaView, KeyboardAvoidingView, Platform, Alert
 } from 'react-native';
@@ -71,6 +73,8 @@ const extractErrorMessage = (error: any, fallback = 'Gagal mendaftarkan rawat in
 };
 
 export default function InpatientFormScreen() {
+  const { width } = useWindowDimensions();
+  const isDesktop = Platform.OS === 'web' && width >= 900;
   const router = useRouter();
   const [role, setRole] = useState<string>('');
   const [patients, setPatients] = useState<any[]>([]);
@@ -166,15 +170,24 @@ export default function InpatientFormScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
+      <ResponsiveContainer maxWidth={1080}>
+      {isDesktop ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 20, paddingBottom: 8 }}>
+          <TouchableOpacity onPress={() => router.back()} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: '#E5E7EB' }}>
+            <Text style={{ color: '#0D9488', fontWeight: '700', fontSize: 14 }}>← Kembali</Text>
+          </TouchableOpacity>
+        </View>
+      ) : (
+        <View style={styles.header}>
         <TouchableOpacity onPress={() => (router.canGoBack() ? router.back() : router.replace('/inpatient'))}>
           <Text style={styles.backText}>← Kembali</Text>
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Daftar Rawat Inap</Text>
       </View>
+      )}
 
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={[styles.content, isDesktop && { backgroundColor: '#FFFFFF', borderRadius: 16, padding: 28, marginTop: 8, marginBottom: 32, borderWidth: 1, borderColor: '#E5E7EB', shadowColor: '#000', shadowOpacity: 0.04, shadowRadius: 12 }]} keyboardShouldPersistTaps="handled">
           <Text style={styles.sectionLabel}>1. Pilih Pasien</Text>
           {loadingPatients ? (
             <ActivityIndicator color="#0D9488" style={{ marginVertical: 16 }} />
@@ -266,6 +279,7 @@ export default function InpatientFormScreen() {
           </TouchableOpacity>
         </ScrollView>
       </KeyboardAvoidingView>
+          </ResponsiveContainer>
     </SafeAreaView>
   );
 }
