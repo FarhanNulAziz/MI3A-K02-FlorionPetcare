@@ -1,13 +1,14 @@
 import axios from "axios";
 import { Platform } from "react-native";
+import Constants from "expo-constants";
 import { getToken } from "../utils/storage";
 
-// Gunakan IP Wi-Fi laptop untuk HP fisik (Expo Go), dan localhost untuk Web
-const metroHost = Constants.expoConfig?.hostUri?.split(':')[0];
+// Otomatis ambil IP Wi-Fi laptop dari Metro untuk HP fisik (Expo Go), dan localhost untuk Web
+const metroHost = Constants.expoConfig?.hostUri?.split(":")[0];
 const BASE_URL =
   Platform.OS === "web"
     ? "http://localhost:8080/api"
-    : "http://192.168.1.12:8080/api";
+    : `http://${metroHost || "192.168.1.12"}:8080/api`;
 
 const GATEWAY_URL = BASE_URL;
 
