@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import {
+  Platform,
   View, Text, StyleSheet, ScrollView, Pressable,
   useWindowDimensions, Animated, Image
 } from 'react-native';
@@ -26,29 +27,29 @@ export default function LandingPage() {
 
   useEffect(() => {
     Animated.parallel([
-      Animated.timing(fadeAnim, { toValue: 1, duration: 1000, useNativeDriver: true }),
-      Animated.timing(slideAnim, { toValue: 0, duration: 800, useNativeDriver: true }),
+      Animated.timing(fadeAnim, { toValue: 1, duration: 1000, useNativeDriver: Platform.OS !== 'web' }),
+      Animated.timing(slideAnim, { toValue: 0, duration: 800, useNativeDriver: Platform.OS !== 'web' }),
     ]).start();
 
     Animated.stagger(200,
       cardAnims.map((anim) =>
-        Animated.timing(anim, { toValue: 1, duration: 600, useNativeDriver: true })
+        Animated.timing(anim, { toValue: 1, duration: 600, useNativeDriver: Platform.OS !== 'web' })
       )
     ).start();
 
     Animated.loop(
       Animated.sequence([
-        Animated.timing(floatAnim, { toValue: -15, duration: 1500, useNativeDriver: true }),
-        Animated.timing(floatAnim, { toValue: 0, duration: 1500, useNativeDriver: true }),
+        Animated.timing(floatAnim, { toValue: -15, duration: 1500, useNativeDriver: Platform.OS !== 'web' }),
+        Animated.timing(floatAnim, { toValue: 0, duration: 1500, useNativeDriver: Platform.OS !== 'web' }),
       ])
     ).start();
   }, []);
 
   const handlePressIn = () => {
-    Animated.spring(buttonScale, { toValue: 0.95, useNativeDriver: true }).start();
+    Animated.spring(buttonScale, { toValue: 0.95, useNativeDriver: Platform.OS !== 'web' }).start();
   };
   const handlePressOut = () => {
-    Animated.spring(buttonScale, { toValue: 1, useNativeDriver: true }).start();
+    Animated.spring(buttonScale, { toValue: 1, useNativeDriver: Platform.OS !== 'web' }).start();
   };
 
   return (

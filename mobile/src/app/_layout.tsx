@@ -69,8 +69,7 @@ export default function RootLayout() {
       <Stack.Screen name="inpatient-form" options={{ headerShown: false }} />
       <Stack.Screen name="inpatient-detail" options={{ headerShown: false }} />
       <Stack.Screen name="pos" options={{ headerShown: false }} />
-      <Stack.Screen name="transaksi-belum-lunas" options={{ headerShown: false }} />
-      <Stack.Screen name="riwayat-transaksi" options={{ headerShown: false }} />
+<Stack.Screen name="riwayat-transaksi" options={{ headerShown: false }} />
       <Stack.Screen name="laporan-kunjungan" options={{ headerShown: false }} />
     </Stack>
     </DesktopSidebar>
