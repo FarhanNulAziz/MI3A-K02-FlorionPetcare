@@ -82,8 +82,8 @@ function CustomDrawerContent(props: any) {
   const canAccessPasien = ['admin', 'manajer', 'dokter', 'paramedik', 'pemilik'].includes(role);
   const canAccessRawatInap = ['admin', 'manajer', 'dokter', 'paramedik'].includes(role);
   const canAccessLayanan = ['admin', 'manajer'].includes(role);
-  const canAccessKasir = ['admin', 'manajer', 'paramedik'].includes(role);
-  const canAccesLaporan = ['admin', 'manajer', 'dokter', 'paramedik'].includes(role);
+  const canAccessKasir = ['admin', 'manajer'].includes(role);
+  const canAccesLaporan = ['admin', 'manajer', 'dokter'].includes(role);
   const canAccesKeuangan = ['admin', 'manajer'].includes(role);
 
   return (

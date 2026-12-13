@@ -35,12 +35,16 @@ const PAGE_TITLES: Record<string, string> = {
   '/profil': 'Profil Saya',
 };
 
+let cachedSidebarUser: any = undefined;
+
 export default function DesktopSidebar({ children }: { children: React.ReactNode }) {
   const { width } = useWindowDimensions();
   const pathname = usePathname();
   const router = useRouter();
-  const [user, setUser] = useState<any>(null);
+  const [user, setUser] = useState<any>(cachedSidebarUser ?? null);
   const [isPublicLanding, setIsPublicLanding] = useState(false);
+  const [authReady, setAuthReady] = useState(cachedSidebarUser !== undefined);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -52,10 +56,27 @@ export default function DesktopSidebar({ children }: { children: React.ReactNode
 
     getUser()
       .then((data) => {
-        if (mounted) setUser(data);
+        cachedSidebarUser = data ?? null;
+        if (mounted) {
+          setUser(data ?? null);
+          setAuthReady(true);
+          if (data) {
+            setIsPublicLanding(false);
+            if (typeof window !== 'undefined' && window.sessionStorage) {
+              window.sessionStorage.removeItem('fp_public_landing');
+            }
+            if (pathname === '/') {
+              router.replace('/(tabs)' as any);
+            }
+          }
+        }
       })
       .catch(() => {
-        if (mounted) setUser(null);
+        cachedSidebarUser = null;
+        if (mounted) {
+          setUser(null);
+          setAuthReady(true);
+        }
       });
 
     return () => {
@@ -73,6 +94,14 @@ export default function DesktopSidebar({ children }: { children: React.ReactNode
     !isPublicLanding;
   const showSidebar = showDesktopShell && !isFormPage;
 
+  if (!authReady && !isLoggingOut) {
+    return <View style={{ flex: 1, backgroundColor: '#FAFAFA' }} />;
+  }
+
+  if (isLoggingOut) {
+    return null;
+  }
+
   if (!showDesktopShell) {
     return <>{children}</>;
   }
@@ -82,19 +111,19 @@ export default function DesktopSidebar({ children }: { children: React.ReactNode
   const canAccessPasien = ['admin', 'manajer', 'dokter', 'paramedik', 'pemilik'].includes(role);
   const canAccessRawatInap = ['admin', 'manajer', 'dokter', 'paramedik'].includes(role);
   const canAccessLayanan = ['admin', 'manajer'].includes(role);
-  const canAccessKasir = ['admin', 'manajer', 'paramedik'].includes(role);
-  const canAccessLaporan = ['admin', 'manajer', 'dokter', 'paramedik'].includes(role);
+  const canAccessKasir = ['admin', 'manajer'].includes(role);
+  const canAccessLaporan = ['admin', 'manajer', 'dokter'].includes(role);
   const canAccessKeuangan = ['admin', 'manajer'].includes(role);
 
   const menuItems = [
-    { label: 'Dashboard', route: '/', icon: '📊', visible: true, matchPaths: ['/'] },
+    { label: 'Dashboard', route: '/(tabs)', icon: '📊', visible: true, matchPaths: ['/', '/(tabs)'] },
     { label: 'Data Pemilik', route: '/pemilik', icon: '👤', visible: canAccessPemilik, matchPaths: ['/pemilik', '/owner-detail'] },
     { label: role === 'pemilik' ? 'Hewan Saya' : 'Data Pasien', route: '/pasien', icon: '🐶', visible: canAccessPasien, matchPaths: ['/pasien', '/patient-detail'] },
     { label: 'Rawat Inap', route: '/inpatient', icon: '🏥', visible: canAccessRawatInap, matchPaths: ['/inpatient', '/inpatient-detail'] },
     { label: 'Master Layanan', route: '/layanan', icon: '💉', visible: canAccessLayanan, matchPaths: ['/layanan'] },
     { label: 'Kasir / Transaksi', route: '/pos', icon: '💳', visible: canAccessKasir, matchPaths: ['/pos'] },
-    { label: 'Riwayat Transaksi', route: '/riwayat-transaksi', icon: '📜', visible: canAccessPasien, matchPaths: ['/riwayat-transaksi', '/transaksi-belum-lunas'] },
-    { label: 'Laporan Kunjungan', route: '/laporan-kunjungan', icon: '📈', visible: canAccessLaporan, matchPaths: ['/laporan-kunjungan'] },
+    { label: 'Riwayat Transaksi', route: '/riwayat-transaksi', icon: '📜', visible: ['admin', 'manajer'].includes(role), matchPaths: ['/riwayat-transaksi', '/transaksi-belum-lunas'] },,
+    { label: 'Laporan Kunjungan', route: '/laporan-kunjungan', icon: '📈', visible: ['admin', 'manajer'].includes(role), matchPaths: ['/laporan-kunjungan'] },
     { label: 'Laporan Keuangan', route: '/laporan-keuangan', icon: '💰', visible: canAccessKeuangan, matchPaths: ['/laporan-keuangan'] },
     { label: 'Profil Saya', route: '/profil', icon: '⚙️', visible: true, matchPaths: ['/profil'] },
   ].filter((item) => item.visible);
@@ -105,9 +134,20 @@ export default function DesktopSidebar({ children }: { children: React.ReactNode
       : PAGE_TITLES[pathname] || 'Florion Petcare';
 
   const handleLogout = async () => {
-    await clearSession();
-    api.post('/logout').catch(() => {});
-    router.replace('/login' as any);
+    setIsLoggingOut(true);
+    try {
+      await api.post('/logout').catch(() => {});
+    } finally {
+      await clearSession();
+      cachedSidebarUser = null;
+      setUser(null);
+      if (typeof window !== 'undefined' && window.sessionStorage) {
+        window.sessionStorage.setItem('fp_public_landing', '1');
+      }
+      setIsPublicLanding(true);
+      router.replace('/' as any);
+      setTimeout(() => setIsLoggingOut(false), 300);
+    }
   };
 
   return (
@@ -132,8 +172,8 @@ export default function DesktopSidebar({ children }: { children: React.ReactNode
         >
           {menuItems.map((item) => {
             const isActive =
-              item.route === '/'
-                ? pathname === '/'
+              item.route === '/(tabs)'
+                ? pathname === '/' || pathname === '/(tabs)'
                 : item.matchPaths.some((p) => pathname.startsWith(p));
             return (
               <TouchableOpacity

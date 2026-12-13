@@ -447,14 +447,14 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#F5F3FF",
+    backgroundColor: "#E6F4F1",
     borderTopWidth: 1,
     borderTopColor: "#F3F4F6",
   },
   resepText: {
     fontSize: 14,
     fontWeight: "bold",
-    color: "#7C3AED",
+    color: "#0D9488",
   },
   actionBtn: {
     flex: 1,
@@ -470,12 +470,12 @@ const styles = StyleSheet.create({
   actionDelete: {
     fontSize: 14,
     fontWeight: "bold",
-    color: "#EF4444",
+    color: "#DC2626",
   },
   actionSoap: {
     fontSize: 14,
     fontWeight: "bold",
-    color: "#3976B9",
+    color: "#0D9488",
   },
   emptyWrap: {
     alignItems: "center",
