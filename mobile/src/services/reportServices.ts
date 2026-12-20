@@ -43,3 +43,18 @@ export const getLoginLogs = async ({
 
   return response.data;
 };
+
+// US-4003: Mengambil laporan keuangan untuk dashboard.
+export const getFinancialReport = async ({
+  start_date,
+  end_date,
+}: VisitReportParams) => {
+  const response = await api.get(ENDPOINTS.FINANCIAL_REPORT, {
+    params: {
+      start_date,
+      end_date,
+    },
+  });
+
+  return response.data;
+};

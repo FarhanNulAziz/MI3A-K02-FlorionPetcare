@@ -71,6 +71,7 @@ export default function RootLayout() {
       <Stack.Screen name="pos" options={{ headerShown: false }} />
 <Stack.Screen name="riwayat-transaksi" options={{ headerShown: false }} />
       <Stack.Screen name="laporan-kunjungan" options={{ headerShown: false }} />
+      <Stack.Screen name="laporan-keuangan" options={{ headerShown: false }} />
     </Stack>
     </DesktopSidebar>
   );
