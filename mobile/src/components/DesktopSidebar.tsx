@@ -122,7 +122,7 @@ export default function DesktopSidebar({ children }: { children: React.ReactNode
     { label: 'Rawat Inap', route: '/inpatient', icon: '🏥', visible: canAccessRawatInap, matchPaths: ['/inpatient', '/inpatient-detail'] },
     { label: 'Master Layanan', route: '/layanan', icon: '💉', visible: canAccessLayanan, matchPaths: ['/layanan'] },
     { label: 'Kasir / Transaksi', route: '/pos', icon: '💳', visible: canAccessKasir, matchPaths: ['/pos'] },
-    { label: 'Riwayat Transaksi', route: '/riwayat-transaksi', icon: '📜', visible: ['admin', 'manajer'].includes(role), matchPaths: ['/riwayat-transaksi', '/transaksi-belum-lunas'] },,
+    { label: 'Riwayat Transaksi', route: '/riwayat-transaksi', icon: '📜', visible: ['admin', 'manajer'].includes(role), matchPaths: ['/riwayat-transaksi', '/transaksi-belum-lunas'] },
     { label: 'Laporan Kunjungan', route: '/laporan-kunjungan', icon: '📈', visible: ['admin', 'manajer'].includes(role), matchPaths: ['/laporan-kunjungan'] },
     { label: 'Laporan Keuangan', route: '/laporan-keuangan', icon: '💰', visible: canAccessKeuangan, matchPaths: ['/laporan-keuangan'] },
     { label: 'Profil Saya', route: '/profil', icon: '⚙️', visible: true, matchPaths: ['/profil'] },

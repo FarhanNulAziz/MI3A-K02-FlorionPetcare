@@ -4,7 +4,7 @@ services:
     environment:
       MYSQL_ROOT_PASSWORD: root
     ports:
-      - "3307:3306"
+      - "3311:3306"
     volumes:
       - florion_ms_data:/var/lib/mysql
     healthcheck:
