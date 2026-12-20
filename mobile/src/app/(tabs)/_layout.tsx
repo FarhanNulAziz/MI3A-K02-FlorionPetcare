@@ -70,13 +70,6 @@ function CustomDrawerContent(props: any) {
     );
   };
 
-
-  // yumni komentari dulu, karena ragu untuk mengapus.
-  // const canAccessPemilik = user?.role === 'admin' || user?.role === 'manajer' || user?.role === 'paramedik';
-  // const canAccessPasien = user?.role === 'admin' || user?.role === 'manajer' || user?.role === 'dokter' || user?.role === 'paramedik' || user?.role === 'pemilik';
-  // const canAccessLayanan = user?.role === 'admin' || user?.role === 'manajer';
-  // const canAccessKasir = user?.role === 'admin';
-
   const role = String(user?.role || '').toLowerCase();
   const canAccessPemilik = ['admin', 'manajer', 'paramedik'].includes(role);
   const canAccessPasien = ['admin', 'manajer', 'dokter', 'paramedik', 'pemilik'].includes(role);
@@ -115,9 +108,11 @@ function CustomDrawerContent(props: any) {
         {canAccessKasir && <MenuItem title="Kasir / Transaksi" icon={'\u{1F4B3}'} path="/pos" />}
         {canAccessKasir && <MenuItem title="Riwayat Transaksi" icon={'\u{1F4DC}'} path="/riwayat-transaksi" />}
         {canAccesLaporan && <MenuItem title="Laporan Kunjungan" icon={'\u{1F4CA}'} path="/laporan-kunjungan" />}
+        {role === 'admin' && (
+          <MenuItem title="Notifikasi WhatsApp" icon={'\u{1F4AC}'} path="/notifikasi-wa" />
+        )}
         {canAccesKeuangan && <MenuItem title="Laporan Keuangan" icon={'\u{1F4B0}'} path="/laporan-keuangan" />}
         <MenuItem title="Profil Saya" icon={'\u{2699}\u{FE0F}'} path="/profil" />
-
       </ScrollView>
 
       <View style={styles.drawerFooter}>
@@ -204,6 +199,7 @@ export default function TabLayout() {
         <Drawer.Screen name="layanan" options={{ title: 'Master Layanan' }} />
         <Drawer.Screen name="profil" options={{ title: 'Profil Saya' }} />
         <Drawer.Screen name="laporan-kunjungan" options={{ title: 'Laporan Kunjungan' }} />
+        <Drawer.Screen name="notifikasi-wa" options={{ title: 'Notifikasi WhatsApp' }} />
       </Drawer>
 
       <ProfileMenu

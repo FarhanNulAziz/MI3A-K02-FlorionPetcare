@@ -2,6 +2,7 @@ import axios from "axios";
 import { Platform } from "react-native";
 import Constants from "expo-constants";
 import { getToken } from "../utils/storage";
+import Constants from 'expo-constants';
 
 // Otomatis ambil IP Wi-Fi laptop dari Metro untuk HP fisik (Expo Go), dan localhost untuk Web
 const metroHost = Constants.expoConfig?.hostUri?.split(":")[0];
@@ -38,6 +39,7 @@ export const ENDPOINTS = {
   HOSPITALIZATIONS: `${GATEWAY_URL}/inpatient/hospitalizations`,
   DAILY_MONITORING: (hospId) =>
     `${GATEWAY_URL}/inpatient/hospitalizations/${hospId}/monitorings`,
+  NOTIFICATIONS: `${GATEWAY_URL}/notifications`,
 };
 
 api.interceptors.request.use(async (config) => {
