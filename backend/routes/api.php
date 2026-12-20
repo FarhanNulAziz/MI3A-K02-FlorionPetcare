@@ -8,6 +8,7 @@ use App\Http\Controllers\ReportController;
 use App\Http\Controllers\ServiceController;
 use App\Http\Controllers\TransactionController;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Api\NotificationController;
 
 // Public Routes
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
@@ -77,5 +78,14 @@ Route::middleware('auth:api')->group(function () {
         Route::get('/reports/visits', [ReportController::class, 'visits']);
         Route::get('/reports/login-logs', [ReportController::class, 'loginLogs']);
         Route::get('/reports/financial', [ReportController::class, 'financial']);
+    });
+
+    // Notifikasi WhatsApp (US-5001)
+    Route::prefix('notifications')->group(function () {
+        Route::get('/templates', [NotificationController::class, 'getTemplates']);
+        Route::put('/templates/{id}', [NotificationController::class, 'updateTemplate']);
+        Route::get('/logs', [NotificationController::class, 'getLogs']);
+        Route::post('/trigger', [NotificationController::class, 'trigger']);
+        Route::post('/test', [NotificationController::class, 'sendTest']);
     });
 });

@@ -13,5 +13,11 @@
   "php.validate.executablePath": "C:\\laragon\\bin\\php\\php82\\php.exe",
   "intelephense.environment.phpVersion": "8.5.0",
   "terminal.integrated.defaultProfile.windows": "PowerShell",
-  "python-envs.defaultEnvManager": "ms-python.python:system"
+  "python-envs.defaultEnvManager": "ms-python.python:system",
+  "[php]": {
+    "editor.defaultFormatter": "bmewburn.vscode-intelephense-client"
+  },
+  "[typescriptreact]": {
+    "editor.defaultFormatter": "rvest.vs-code-prettier-eslint"
+  }
 }

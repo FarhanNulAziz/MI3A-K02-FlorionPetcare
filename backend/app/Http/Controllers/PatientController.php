@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Patient;
 use App\Models\Owner;
+use App\Services\WhatsappService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\Rule;
@@ -79,11 +80,26 @@ class PatientController extends Controller
         }
 
         $patient = Patient::create($validated);
+        $patient->load('owner');
+
+        // Trigger Notifikasi WhatsApp: Pendaftaran Pasien Berhasil (US-5001)
+        if ($patient->owner && !empty($patient->owner->phone) && $patient->owner->phone !== '-') {
+            try {
+                app(WhatsappService::class)->sendByEvent(
+                    'patient_registered',
+                    $patient->owner->phone,
+                    $patient->owner->name,
+                    ['patient_name' => $patient->name]
+                );
+            } catch (\Throwable $e) {
+                // Error pengiriman sudah ditangani dan dicatat di WhatsappService
+            }
+        }
 
         return response()->json([
             'success' => true,
             'message' => 'Data pasien berhasil ditambahkan.',
-            'data' => $patient->load('owner'),
+            'data' => $patient,
         ], 201);
     }
 
@@ -157,7 +173,7 @@ class PatientController extends Controller
                 $records = collect($response->json('data', []));
                 if (!empty($validated['date'])) {
                     $records = $records->filter(
-                        fn ($r) => str_starts_with((string) ($r['created_at'] ?? ''), $validated['date'])
+                        fn($r) => str_starts_with((string) ($r['created_at'] ?? ''), $validated['date'])
                     )->values();
                 }
 
