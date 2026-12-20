@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
+import ResponsiveContainer from '../../components/ResponsiveContainer';
 import {
+  useWindowDimensions,
   ActivityIndicator,
   Alert,
   Platform,
@@ -9,7 +11,7 @@ import {
   Text,
   TouchableOpacity,
   View,
-} from "react-native";
+} from 'react-native';
 import { useRouter } from "expo-router";
 import DateTimePicker, { DateTimePickerEvent } from "@react-native-community/datetimepicker";
 import * as Print from "expo-print";
@@ -71,6 +73,8 @@ const EMPTY_VISIT_REPORT: VisitReportData = {
 };
 
 export default function ReportScreen() {
+  const { width } = useWindowDimensions();
+  const isDesktop = Platform.OS === 'web' && width >= 900;
   const router = useRouter();
 
   const formatDateValue = (d: Date) => {
@@ -564,6 +568,8 @@ export default function ReportScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
+      <ResponsiveContainer maxWidth={1080}>
+      {!isDesktop && (
       <View style={styles.topBar}>
         <TouchableOpacity onPress={handleBack} style={styles.backBtn}>
           <Text style={styles.backText}>← Kembali</Text>
@@ -571,6 +577,7 @@ export default function ReportScreen() {
         <Text style={styles.topBarTitle}>Laporan Kunjungan & Login</Text>
         <View style={{ width: 65 }} />
       </View>
+      )}
 
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.header}>
@@ -868,6 +875,7 @@ export default function ReportScreen() {
           </>
         )}
       </ScrollView>
+          </ResponsiveContainer>
     </SafeAreaView>
   );
 }

@@ -1,5 +1,7 @@
 import React, { useState, useCallback } from 'react';
+import ResponsiveContainer, { useResponsiveLayout } from '../../components/ResponsiveContainer';
 import {
+  Platform,
     View, Text, FlatList, TouchableOpacity, TextInput,
     StyleSheet, ActivityIndicator, SafeAreaView
 } from 'react-native';
@@ -9,6 +11,7 @@ import CustomAlert from '../../components/custom-alert';
 
 export default function ServiceListScreen() {
     const router = useRouter();
+  const { isDesktop } = useResponsiveLayout();
     const [services, setServices] = useState([]);
     const [search, setSearch] = useState('');
     const [loading, setLoading] = useState(false);
@@ -62,7 +65,7 @@ export default function ServiceListScreen() {
     };
 
     const renderItem = ({ item }: { item: any }) => (
-        <View style={styles.card}>
+        <View style={[styles.card, isDesktop && { flex: 1, marginBottom: 16 }]}>
             <View style={styles.cardClickArea}>
                 <View style={styles.cardHeader}>
                     <View style={styles.avatar}>
@@ -93,9 +96,18 @@ export default function ServiceListScreen() {
 
     return (
         <SafeAreaView style={styles.container}>
-            <View style={styles.header}>
-                <Text style={styles.headerTitle}>Master Layanan</Text>
-            </View>
+      <ResponsiveContainer maxWidth={1080}>
+            <View style={[styles.header, { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: Platform.OS === 'web' ? 20 : 40 }]}>
+        <Text style={styles.headerTitle}>Master Layanan</Text>
+        {isDesktop && (
+          <TouchableOpacity
+            style={{ backgroundColor: '#0D9488', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10 }}
+            onPress={() => router.push('/service-form' as any)}
+          >
+            <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 14 }}>+ Tambah Layanan</Text>
+          </TouchableOpacity>
+        )}
+      </View>
 
             <View style={styles.searchWrap}>
                 <Text style={styles.searchIcon}>🔍</Text>
@@ -113,6 +125,9 @@ export default function ServiceListScreen() {
             ) : (
                 <FlatList
                     data={services}
+          key={isDesktop ? 'grid-2' : 'list-1'}
+          numColumns={isDesktop ? 2 : 1}
+          columnWrapperStyle={isDesktop ? { gap: 16 } : undefined}
                     keyExtractor={(item: any) => item.id.toString()}
                     renderItem={renderItem}
                     contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 100 }}
@@ -120,15 +135,17 @@ export default function ServiceListScreen() {
                 />
             )}
 
-            <TouchableOpacity style={styles.fab} onPress={() => router.push('/service-form')}>
+            {!isDesktop && (
+        <TouchableOpacity style={styles.fab} onPress={() => router.push('/service-form')}>
                 <Text style={styles.fabText}>+</Text>
             </TouchableOpacity>
+      )}
 
             <CustomAlert
                 visible={alert.visible} title={alert.title} message={alert.message} type={alert.type} loading={alert.loading}
                 onClose={() => setAlert({ ...alert, visible: false })} onConfirm={alert.onConfirm}
-            />
-        </SafeAreaView>
+            />          </ResponsiveContainer>
+    </SafeAreaView>
     );
 }
 

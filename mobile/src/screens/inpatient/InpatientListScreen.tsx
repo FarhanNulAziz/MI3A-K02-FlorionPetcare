@@ -1,5 +1,7 @@
 import React, { useState, useCallback } from 'react';
+import ResponsiveContainer from '../../components/ResponsiveContainer';
 import {
+  useWindowDimensions,
   View, Text, TouchableOpacity, StyleSheet, FlatList, Modal, TextInput,
   ActivityIndicator, SafeAreaView, RefreshControl, ScrollView, Platform, Alert
 } from 'react-native';
@@ -21,6 +23,8 @@ type CageItem = {
 };
 
 export default function InpatientListScreen() {
+  const { width } = useWindowDimensions();
+  const isDesktop = Platform.OS === 'web' && width >= 900;
   const router = useRouter();
   const [role, setRole] = useState<string>('');
   const [data, setData] = useState<any[]>([]);
@@ -151,7 +155,7 @@ export default function InpatientListScreen() {
     const isInpatient = item.status === 'admitted' || item.status === 'inpatient';
     return (
       <TouchableOpacity
-        style={styles.card}
+        style={[styles.card, isDesktop && { flex: 1, marginBottom: 16 }]}
         activeOpacity={0.8}
         onPress={() => router.push({ pathname: '/inpatient-detail', params: { id: item.id } })}
       >
@@ -189,11 +193,14 @@ export default function InpatientListScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
+      <ResponsiveContainer maxWidth={1080}>
+      <View style={[styles.header, isDesktop && { backgroundColor: 'transparent', borderBottomWidth: 0, paddingHorizontal: 0, paddingTop: 24, paddingBottom: 12 }]}>
         <View style={styles.headerRow}>
-          <TouchableOpacity onPress={handleBack} style={styles.backBtn}>
+          {!isDesktop && (
+            <TouchableOpacity onPress={handleBack} style={styles.backBtn}>
             <Text style={styles.backText}>← Kembali</Text>
           </TouchableOpacity>
+          )}
           <Text style={styles.headerTitle}>Rawat Inap</Text>
           <View style={{ flexDirection: 'row', gap: 8 }}>
             {canManageCages && (
@@ -240,6 +247,9 @@ export default function InpatientListScreen() {
         </View>
       ) : (
         <FlatList
+          key={isDesktop ? 'grid-2' : 'list-1'}
+          numColumns={isDesktop ? 2 : 1}
+          columnWrapperStyle={isDesktop ? { gap: 16 } : undefined}
           data={data}
           keyExtractor={(item) => String(item.id)}
           renderItem={renderItem}
@@ -359,6 +369,7 @@ export default function InpatientListScreen() {
           </View>
         </View>
       </Modal>
+          </ResponsiveContainer>
     </SafeAreaView>
   );
 }

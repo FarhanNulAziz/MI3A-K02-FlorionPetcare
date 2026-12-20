@@ -1,4 +1,5 @@
 import React, { useState, useCallback, useEffect } from "react";
+import ResponsiveContainer, { useResponsiveLayout } from '../../components/ResponsiveContainer';
 import {
   View,
   Text,
@@ -8,6 +9,7 @@ import {
   StyleSheet,
   ActivityIndicator,
   SafeAreaView,
+  Platform,
 } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import api from "../../config/api";
@@ -16,6 +18,7 @@ import CustomAlert from "../../components/custom-alert";
 
 export default function PatientListScreen() {
   const router = useRouter();
+  const { isDesktop } = useResponsiveLayout();
   const [patients, setPatients] = useState([]);
   const [loading, setLoading] = useState(false);
   const [userRole, setUserRole] = useState<string | null>(null);
@@ -135,7 +138,7 @@ export default function PatientListScreen() {
   };
 
   const renderItem = ({ item }: { item: any }) => (
-    <View style={styles.card}>
+    <View style={[styles.card, isDesktop && { flex: 1, marginBottom: 16 }]}>
       <TouchableOpacity
         style={styles.cardClickArea}
         onPress={() =>
@@ -250,6 +253,7 @@ export default function PatientListScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
+      <ResponsiveContainer maxWidth={1080}>
       <View style={styles.header}>
         <Text style={styles.headerTitle}>
           {userRole === "pemilik" ? "Hewan Saya" : "Data Pasien"}
@@ -286,6 +290,9 @@ export default function PatientListScreen() {
       ) : (
         <FlatList
           data={patients}
+          key={isDesktop ? 'grid-2' : 'list-1'}
+          numColumns={isDesktop ? 2 : 1}
+          columnWrapperStyle={isDesktop ? { gap: 16 } : undefined}
           keyExtractor={(item: any) => item.id.toString()}
           renderItem={renderItem}
           contentContainerStyle={{
@@ -318,7 +325,7 @@ export default function PatientListScreen() {
         loading={alert.loading}
         onClose={() => setAlert({ ...alert, visible: false })}
         onConfirm={alert.onConfirm}
-      />
+      />          </ResponsiveContainer>
     </SafeAreaView>
   );
 }
@@ -440,14 +447,14 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#F5F3FF",
+    backgroundColor: "#E6F4F1",
     borderTopWidth: 1,
     borderTopColor: "#F3F4F6",
   },
   resepText: {
     fontSize: 14,
     fontWeight: "bold",
-    color: "#7C3AED",
+    color: "#0D9488",
   },
   actionBtn: {
     flex: 1,
@@ -463,12 +470,12 @@ const styles = StyleSheet.create({
   actionDelete: {
     fontSize: 14,
     fontWeight: "bold",
-    color: "#EF4444",
+    color: "#DC2626",
   },
   actionSoap: {
     fontSize: 14,
     fontWeight: "bold",
-    color: "#3976B9",
+    color: "#0D9488",
   },
   emptyWrap: {
     alignItems: "center",

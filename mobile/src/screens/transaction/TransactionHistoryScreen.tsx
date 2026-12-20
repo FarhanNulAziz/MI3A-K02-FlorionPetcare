@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
+import ResponsiveContainer from '../../components/ResponsiveContainer';
 import {
+  useWindowDimensions,
   ActivityIndicator,
   FlatList,
   Platform,
@@ -10,7 +12,7 @@ import {
   TextInput,
   TouchableOpacity,
   View,
-} from "react-native";
+} from 'react-native';
 import { useFocusEffect, useRouter } from "expo-router";
 import DateTimePicker, { DateTimePickerEvent } from "@react-native-community/datetimepicker";
 
@@ -80,6 +82,8 @@ const formatDate = (value?: string | null) => {
 };
 
 export default function TransactionHistoryScreen() {
+  const { width } = useWindowDimensions();
+  const isDesktop = Platform.OS === 'web' && width >= 900;
   const router = useRouter();
 
   const [role, setRole] = useState<string | null>(null);
@@ -415,7 +419,7 @@ export default function TransactionHistoryScreen() {
     const isPaid = item.payment_status === "lunas";
 
     return (
-      <View style={styles.card}>
+      <View style={[styles.card, isDesktop && { flex: 1, marginBottom: 16 }]}>
         <TouchableOpacity
           style={styles.cardHeader}
           onPress={() => setExpandedId(expanded ? null : item.id)}
@@ -526,12 +530,15 @@ export default function TransactionHistoryScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
+      <ResponsiveContainer maxWidth={1080}>
+      {!isDesktop && (
       <View style={styles.header}>
         <TouchableOpacity onPress={handleBack} style={styles.backBtn}>
           <Text style={styles.backText}>← Kembali</Text>
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Riwayat Transaksi</Text>
       </View>
+      )}
 
       {!isAllowed ? (
         <View style={styles.center}>
@@ -541,6 +548,9 @@ export default function TransactionHistoryScreen() {
         </View>
       ) : (
         <FlatList
+          key={isDesktop ? 'grid-2' : 'list-1'}
+          numColumns={isDesktop ? 2 : 1}
+          columnWrapperStyle={isDesktop ? { gap: 16 } : undefined}
           data={loading ? [] : transactions}
           keyExtractor={(item) => String(item.id)}
           renderItem={renderItem}
@@ -604,6 +614,7 @@ export default function TransactionHistoryScreen() {
         onClose={closeAlert}
         onConfirm={alert.onConfirm}
       />
+          </ResponsiveContainer>
     </SafeAreaView>
   );
 }

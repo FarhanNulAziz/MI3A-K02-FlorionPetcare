@@ -1,10 +1,14 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator, SafeAreaView, KeyboardAvoidingView, Platform } from 'react-native';
+import ResponsiveContainer from '../../components/ResponsiveContainer';
+import {
+  useWindowDimensions, View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator, SafeAreaView, KeyboardAvoidingView, Platform } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import api from '../../config/api';
 import CustomAlert from '../../components/custom-alert';
 
 export default function OwnerFormScreen() {
+  const { width } = useWindowDimensions();
+  const isDesktop = Platform.OS === 'web' && width >= 900;
     const router = useRouter();
     const params = useLocalSearchParams();
 
@@ -55,15 +59,24 @@ export default function OwnerFormScreen() {
 
     return (
         <SafeAreaView style={styles.container}>
-            <View style={styles.header}>
+      <ResponsiveContainer maxWidth={1080}>
+            {isDesktop ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 20, paddingBottom: 8 }}>
+          <TouchableOpacity onPress={() => router.back()} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: '#E5E7EB' }}>
+            <Text style={{ color: '#0D9488', fontWeight: '700', fontSize: 14 }}>← Kembali</Text>
+          </TouchableOpacity>
+        </View>
+      ) : (
+        <View style={styles.header}>
                 <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
                     <Text style={styles.backText}>← Kembali</Text>
                 </TouchableOpacity>
                 <Text style={styles.headerTitle}>{isEdit ? 'Edit Pemilik' : 'Tambah Pemilik'}</Text>
             </View>
+      )}
 
             <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
-                <ScrollView contentContainerStyle={styles.scroll}>
+                <ScrollView contentContainerStyle={[styles.scroll, isDesktop && { backgroundColor: '#FFFFFF', borderRadius: 16, padding: 28, marginTop: 8, marginBottom: 32, borderWidth: 1, borderColor: '#E5E7EB', shadowColor: '#000', shadowOpacity: 0.04, shadowRadius: 12 }]}>
                     {!isEdit && (
                         <View style={styles.infoBox}>
                             <Text style={styles.infoText}>
@@ -93,8 +106,8 @@ export default function OwnerFormScreen() {
             <CustomAlert
                 visible={alert.visible} title={alert.title} message={alert.message} type={alert.type}
                 onClose={() => setAlert({ ...alert, visible: false })} onConfirm={alert.onConfirm}
-            />
-        </SafeAreaView>
+            />          </ResponsiveContainer>
+    </SafeAreaView>
     );
 }
 

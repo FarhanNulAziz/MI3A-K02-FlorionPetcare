@@ -1,5 +1,7 @@
 import React, { useState, useCallback, useEffect } from 'react';
+import ResponsiveContainer, { useResponsiveLayout } from '../../components/ResponsiveContainer';
 import {
+  Platform,
     View, Text, FlatList, TouchableOpacity, TextInput,
     StyleSheet, ActivityIndicator, SafeAreaView
 } from 'react-native';
@@ -9,6 +11,7 @@ import CustomAlert from '../../components/custom-alert';
 
 export default function OwnerListScreen() {
     const router = useRouter();
+  const { isDesktop } = useResponsiveLayout();
     const [owners, setOwners] = useState([]);
     const [loading, setLoading] = useState(false);
 
@@ -70,7 +73,7 @@ export default function OwnerListScreen() {
     };
 
     const renderItem = ({ item }: { item: any }) => (
-        <View style={styles.card}>
+        <View style={[styles.card, isDesktop && { flex: 1, marginBottom: 16 }]}>
             <TouchableOpacity style={styles.cardClickArea} onPress={() => router.push({ pathname: '/owner-detail', params: { owner: JSON.stringify(item) } })}>
                 <View style={styles.cardHeader}>
                     <View style={styles.avatar}>
@@ -99,9 +102,18 @@ export default function OwnerListScreen() {
 
     return (
         <SafeAreaView style={styles.container}>
-            <View style={styles.header}>
-                <Text style={styles.headerTitle}>Data Pemilik</Text>
-            </View>
+      <ResponsiveContainer maxWidth={1080}>
+            <View style={[styles.header, { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: Platform.OS === 'web' ? 20 : 40 }]}>
+        <Text style={styles.headerTitle}>Data Pemilik</Text>
+        {isDesktop && (
+          <TouchableOpacity
+            style={{ backgroundColor: '#0D9488', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10 }}
+            onPress={() => router.push('/owner-form' as any)}
+          >
+            <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 14 }}>+ Tambah Pemilik</Text>
+          </TouchableOpacity>
+        )}
+      </View>
 
             {/* SEARCH BAR DENGAN TOMBOL CLEAR */}
             <View style={styles.searchWrap}>
@@ -125,6 +137,9 @@ export default function OwnerListScreen() {
             ) : (
                 <FlatList
                     data={owners}
+          key={isDesktop ? 'grid-2' : 'list-1'}
+          numColumns={isDesktop ? 2 : 1}
+          columnWrapperStyle={isDesktop ? { gap: 16 } : undefined}
                     keyExtractor={(item: any) => item.id.toString()}
                     renderItem={renderItem}
                     contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 100 }}
@@ -136,15 +151,17 @@ export default function OwnerListScreen() {
                 />
             )}
 
-            <TouchableOpacity style={styles.fab} onPress={() => router.push('/owner-form')}>
+            {!isDesktop && (
+        <TouchableOpacity style={styles.fab} onPress={() => router.push('/owner-form')}>
                 <Text style={styles.fabText}>+</Text>
             </TouchableOpacity>
+      )}
 
             <CustomAlert
                 visible={alert.visible} title={alert.title} message={alert.message} type={alert.type} loading={alert.loading}
                 onClose={() => setAlert({ ...alert, visible: false })} onConfirm={alert.onConfirm}
-            />
-        </SafeAreaView>
+            />          </ResponsiveContainer>
+    </SafeAreaView>
     );
 }
 

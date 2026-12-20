@@ -5,21 +5,27 @@ import { getUser } from '../../utils/storage';
 import api from '../../config/api';
 import { LinearGradient } from 'expo-linear-gradient';
 
+let cachedStats: { totalPemilik: number; totalPasien: number; totalLayanan: number } | null = null;
+let cachedUser: any = null;
+
 export default function Beranda() {
   const router = useRouter();
-  const [user, setUser] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState<any>(cachedUser);
+  const [loading, setLoading] = useState(!cachedStats);
 
-  const [stats, setStats] = useState({
-    totalPemilik: 0,
-    totalPasien: 0,
-    totalLayanan: 0,
-  });
+  const [stats, setStats] = useState(
+    cachedStats || {
+      totalPemilik: 0,
+      totalPasien: 0,
+      totalLayanan: 0,
+    }
+  );
 
   useEffect(() => {
     const fetchDashboardData = async () => {
       try {
         const currentUser = await getUser();
+        cachedUser = currentUser;
         setUser(currentUser);
 
         if (currentUser?.role === 'pemilik') {
@@ -34,11 +40,13 @@ export default function Beranda() {
             api.get('/patients'),
             api.get('/services')
           ]);
-          setStats({
+          const nextStats = {
             totalPemilik: resPemilik.data.data.length || 0,
             totalPasien: resPasien.data.data.length || 0,
             totalLayanan: resLayanan.data.data.length || 0,
-          });
+          };
+          cachedStats = nextStats;
+          setStats(nextStats);
         }
         else if (currentUser?.role === 'dokter' || currentUser?.role === 'paramedik') {
           const resPasien = await api.get('/patients');
@@ -67,6 +75,7 @@ export default function Beranda() {
   const role = String(user?.role || '').toLowerCase();
   const canAccessInpatient = ['admin', 'manajer', 'dokter', 'paramedik'].includes(role);
   const canAccessFinancialReport = ['admin', 'manajer'].includes(role);
+  const canAccessPos = role === 'admin';
 
   const chartData = role === 'pemilik'
     ? [{ label: 'Hewan Saya', value: stats.totalPasien, color: '#0D9488' }]
@@ -101,42 +110,63 @@ export default function Beranda() {
           </View>
         </LinearGradient>
 
-       {/* MENU CEPAT RAWAT INAP (US-2004, khusus staf klinik) */}
-        {canAccessInpatient && (
-          <TouchableOpacity
-            style={styles.quickActionCard}
-            onPress={() => router.push('/inpatient')}
-          >
-            <View style={styles.quickActionLeft}>
-              <View style={styles.quickActionIcon}>
-                <Text style={{ fontSize: 22 }}>🏥</Text>
-              </View>
-              <View>
-                <Text style={styles.quickActionTitle}>Kelola Rawat Inap</Text>
-                <Text style={styles.quickActionSub}>Pendaftaran kandang, daily monitoring & pemulangan</Text>
-              </View>
-            </View>
-            <Text style={styles.quickActionArrow}>→</Text>
-          </TouchableOpacity>
-        )}
+       {/* MENU CEPAT OPERASIONAL (Grid Sejajar di Desktop, Bertumpuk Rapi di Mobile) */}
+        {(canAccessPos || canAccessInpatient || canAccessFinancialReport) && (
+          <View style={styles.quickActionGrid}>
+            {canAccessPos && (
+              <TouchableOpacity
+                style={[styles.quickActionCard, { borderColor: '#CCFBF1' }]}
+                onPress={() => router.push('/pos')}
+              >
+                <View style={styles.quickActionLeft}>
+                  <View style={[styles.quickActionIcon, { backgroundColor: '#E6F4F1' }]}>
+                    <Text style={{ fontSize: 22 }}>💳</Text>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.quickActionTitle}>Kasir / Transaksi</Text>
+                    <Text style={styles.quickActionSub}>Buat transaksi layanan & pembayaran</Text>
+                  </View>
+                </View>
+                <Text style={styles.quickActionArrow}>→</Text>
+              </TouchableOpacity>
+            )}
 
-        {/* MENU CEPAT LAPORAN KEUANGAN (US-4002, khusus admin & manajer) */}
-        {canAccessFinancialReport && (
-          <TouchableOpacity
-            style={[styles.quickActionCard, { borderColor: '#DBEAFE' }]}
-            onPress={() => router.push('/laporan-keuangan')}
-          >
-            <View style={styles.quickActionLeft}>
-              <View style={[styles.quickActionIcon, { backgroundColor: '#DBEAFE' }]}>
-                <Text style={{ fontSize: 22 }}>📊</Text>
-              </View>
-              <View>
-                <Text style={styles.quickActionTitle}>Laporan Keuangan</Text>
-                <Text style={styles.quickActionSub}>Rekap pemasukan, grafik harian & detail transaksi</Text>
-              </View>
-            </View>
-            <Text style={[styles.quickActionArrow, { color: '#2563EB' }]}>→</Text>
-          </TouchableOpacity>
+            {canAccessInpatient && (
+              <TouchableOpacity
+                style={styles.quickActionCard}
+                onPress={() => router.push('/inpatient')}
+              >
+                <View style={styles.quickActionLeft}>
+                  <View style={styles.quickActionIcon}>
+                    <Text style={{ fontSize: 22 }}>🏥</Text>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.quickActionTitle}>Kelola Rawat Inap</Text>
+                    <Text style={styles.quickActionSub}>Kandang, monitoring & pemulangan</Text>
+                  </View>
+                </View>
+                <Text style={styles.quickActionArrow}>→</Text>
+              </TouchableOpacity>
+            )}
+
+            {canAccessFinancialReport && (
+              <TouchableOpacity
+                style={[styles.quickActionCard, { borderColor: '#DBEAFE' }]}
+                onPress={() => router.push('/laporan-keuangan')}
+              >
+                <View style={styles.quickActionLeft}>
+                  <View style={[styles.quickActionIcon, { backgroundColor: '#DBEAFE' }]}>
+                    <Text style={{ fontSize: 22 }}>📊</Text>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.quickActionTitle}>Laporan Keuangan</Text>
+                    <Text style={styles.quickActionSub}>Rekap pemasukan & detail transaksi</Text>
+                  </View>
+                </View>
+                <Text style={[styles.quickActionArrow, { color: '#2563EB' }]}>→</Text>
+              </TouchableOpacity>
+            )}
+          </View>
         )}
 
         {/* IDENTITAS KLINIK & STATISTIK */}
@@ -202,7 +232,7 @@ export default function Beranda() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F3F4F6' },
   scroll: { padding: 24, paddingBottom: 60, alignItems: 'center' },
-  contentWrapper: { width: '100%', maxWidth: 1000 },
+  contentWrapper: { width: '100%', maxWidth: 1080 },
 
   // WELCOME BANNER
   welcomeBanner: {
@@ -218,15 +248,22 @@ const styles = StyleSheet.create({
     elevation: 8,
   },
   welcomeTitle: { fontSize: 26, fontWeight: '900', color: '#FFFFFF', marginBottom: 8 },
-  welcomeSubtitle: { fontSize: 14, color: '#E6F4F1', fontWeight: '500' },
+  welcomeSubtitle: { fontSize: 15, color: 'rgba(255, 255, 255, 0.92)', fontWeight: '500' },
   welcomeIcon: { width: 64, height: 64, backgroundColor: 'rgba(255,255,255,0.2)', borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
 
-  // MENU CEPAT RAWAT INAP
+  // MENU CEPAT OPERASIONAL
+  quickActionGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 16,
+    marginBottom: 24,
+  },
   quickActionCard: {
+    flex: 1,
+    minWidth: 260,
     backgroundColor: '#FFFFFF',
     padding: 20,
     borderRadius: 20,
-    marginBottom: 24,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',

@@ -1,5 +1,5 @@
 import { Drawer } from 'expo-router/drawer';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Platform, Modal } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Platform, Modal, useWindowDimensions } from 'react-native';
 import { useEffect, useState } from 'react';
 import { getUser, clearSession } from '../../utils/storage';
 import { useRouter, usePathname } from 'expo-router';
@@ -75,8 +75,9 @@ function CustomDrawerContent(props: any) {
   const canAccessPasien = ['admin', 'manajer', 'dokter', 'paramedik', 'pemilik'].includes(role);
   const canAccessRawatInap = ['admin', 'manajer', 'dokter', 'paramedik'].includes(role);
   const canAccessLayanan = ['admin', 'manajer'].includes(role);
-  const canAccessKasir = role === 'admin';
-  const canAccesLaporan = role === 'admin';
+  const canAccessKasir = ['admin', 'manajer'].includes(role);
+  const canAccesLaporan = ['admin', 'manajer', 'dokter'].includes(role);
+  const canAccesKeuangan = ['admin', 'manajer'].includes(role);
 
   return (
     <View style={{ flex: 1, backgroundColor: '#FFFFFF' }}>
@@ -110,6 +111,7 @@ function CustomDrawerContent(props: any) {
         {role === 'admin' && (
           <MenuItem title="Notifikasi WhatsApp" icon={'\u{1F4AC}'} path="/notifikasi-wa" />
         )}
+        {canAccesKeuangan && <MenuItem title="Laporan Keuangan" icon={'\u{1F4B0}'} path="/laporan-keuangan" />}
         <MenuItem title="Profil Saya" icon={'\u{2699}\u{FE0F}'} path="/profil" />
       </ScrollView>
 
@@ -127,9 +129,12 @@ function CustomDrawerContent(props: any) {
 }
 
 export default function TabLayout() {
+  if (typeof window !== 'undefined' && window.sessionStorage) { window.sessionStorage.removeItem('fp_public_landing'); }
   const router = useRouter();
   const [user, setUser] = useState<any>(null);
   const [menuVisible, setMenuVisible] = useState(false);
+  const { width } = useWindowDimensions();
+  const isDesktop = Platform.OS === 'web' && width >= 900;
 
   useEffect(() => {
     getUser().then(setUser);
@@ -147,7 +152,7 @@ export default function TabLayout() {
       <Drawer
         drawerContent={(props) => <CustomDrawerContent {...props} />}
         screenOptions={{
-          headerShown: true,
+          headerShown: !isDesktop,
           headerStyle: {
             backgroundColor: '#FFFFFF',
             elevation: 0,
@@ -160,6 +165,7 @@ export default function TabLayout() {
             color: '#0D9488',
             fontSize: 20,
           },
+          headerLeft: isDesktop ? () => null : undefined,
           headerRight: () => (
             <TouchableOpacity
               style={{ flexDirection: 'row', alignItems: 'center', marginRight: 16, gap: 10 }}
@@ -175,12 +181,15 @@ export default function TabLayout() {
               </View>
             </TouchableOpacity>
           ),
+          swipeEnabled: !isDesktop,
           drawerType: 'front',
-          drawerStyle: {
-            width: 280,
-            borderRightWidth: 1,
-            borderRightColor: '#F3F4F6',
-          },
+          drawerStyle: isDesktop
+            ? { display: 'none', width: 0 }
+            : {
+                width: 280,
+                borderRightWidth: 1,
+                borderRightColor: '#F3F4F6',
+              },
           overlayColor: 'rgba(0,0,0,0.4)',
         }}
       >

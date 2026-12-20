@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
+import ResponsiveContainer from '../../components/ResponsiveContainer';
 import {
+  useWindowDimensions,
   ActivityIndicator,
   Alert,
   Platform,
@@ -46,6 +48,8 @@ interface TransactionItem {
 }
 
 export default function FinancialReportScreen() {
+  const { width } = useWindowDimensions();
+  const isDesktop = Platform.OS === 'web' && width >= 900;
   const router = useRouter();
 
   const formatDateInput = (d: Date) => {
@@ -513,6 +517,7 @@ export default function FinancialReportScreen() {
 
   return (
     <View style={styles.container}>
+      {!isDesktop && (
       <View style={styles.header}>
         <TouchableOpacity onPress={handleBack} style={styles.backBtn}>
           <Text style={styles.backText}>← Kembali</Text>
@@ -520,6 +525,7 @@ export default function FinancialReportScreen() {
         <Text style={styles.headerTitle}>Laporan Keuangan</Text>
         <View style={{ width: 65 }} />
       </View>
+      )}
 
       <ScrollView
         contentContainerStyle={styles.content}
@@ -527,6 +533,7 @@ export default function FinancialReportScreen() {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
         }
       >
+      <ResponsiveContainer maxWidth={960}>
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>Filter Periode Laporan</Text>
 
@@ -714,7 +721,8 @@ export default function FinancialReportScreen() {
             </View>
           </>
         )}
-      </ScrollView>
+          </ResponsiveContainer>
+    </ScrollView>
     </View>
   );
 }
