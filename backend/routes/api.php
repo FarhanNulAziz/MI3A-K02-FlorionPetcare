@@ -9,6 +9,7 @@ use App\Http\Controllers\ServiceController;
 use App\Http\Controllers\TransactionController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\NotificationController;
+use App\Http\Controllers\Api\Admin\BackupController;
 
 // Public Routes
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
@@ -87,5 +88,13 @@ Route::middleware('auth:api')->group(function () {
         Route::get('/logs', [NotificationController::class, 'getLogs']);
         Route::post('/trigger', [NotificationController::class, 'trigger']);
         Route::post('/test', [NotificationController::class, 'sendTest']);
+    });
+
+    // Backup Database (US-5002) — hanya Admin yang bisa akses
+    Route::prefix('admin/backups')->group(function () {
+        Route::get('/', [BackupController::class, 'index']);
+        Route::post('/', [BackupController::class, 'store'])->middleware('throttle:3,1');
+        Route::get('/status/{runId?}', [BackupController::class, 'status']);
+        Route::get('/{filename}/download', [BackupController::class, 'download']);
     });
 });
