@@ -33,6 +33,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/laporan-kunjungan': 'Laporan Kunjungan',
   '/laporan-keuangan': 'Laporan Keuangan',
   '/notifikasi-wa': 'Notifikasi WhatsApp',
+  '/backup': 'Backup Data',
   '/profil': 'Profil Saya',
 };
 
@@ -127,6 +128,7 @@ export default function DesktopSidebar({ children }: { children: React.ReactNode
     { label: 'Laporan Kunjungan', route: '/laporan-kunjungan', icon: '📈', visible: ['admin', 'manajer'].includes(role), matchPaths: ['/laporan-kunjungan'] },
     { label: 'Laporan Keuangan', route: '/laporan-keuangan', icon: '💰', visible: canAccessKeuangan, matchPaths: ['/laporan-keuangan'] },
     { label: 'Notifikasi WhatsApp', route: '/notifikasi-wa', icon: '💬', visible: role === 'admin', matchPaths: ['/notifikasi-wa'] },
+    { label: 'Backup Data', route: '/backup', icon: '💾', visible: role === 'admin', matchPaths: ['/backup'] },
     { label: 'Profil Saya', route: '/profil', icon: '⚙️', visible: true, matchPaths: ['/profil'] },
   ].filter((item) => item.visible);
 
