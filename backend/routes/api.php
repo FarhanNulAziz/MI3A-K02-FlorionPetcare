@@ -90,11 +90,13 @@ Route::middleware('auth:api')->group(function () {
         Route::post('/test', [NotificationController::class, 'sendTest']);
     });
 
-    // Backup Database (US-5002) — hanya Admin yang bisa akses
-    Route::prefix('admin/backups')->group(function () {
-        Route::get('/', [BackupController::class, 'index']);
-        Route::post('/', [BackupController::class, 'store'])->middleware('throttle:3,1');
-        Route::get('/status/{runId?}', [BackupController::class, 'status']);
-        Route::get('/{filename}/download', [BackupController::class, 'download']);
-    });
+       // Backup Database (US-5002) — hanya Admin yang bisa akses
+Route::prefix('admin/backups')->middleware('role:admin')->group(function () {
+    Route::get('/', [BackupController::class, 'index']);
+    Route::post('/', [BackupController::class, 'store'])->middleware('throttle:3,1');
+    Route::get('/status/{runId?}', [BackupController::class, 'status']);
+    Route::get('/{filename}/download', [BackupController::class, 'download']);
+    Route::post('/{filename}/restore', [BackupController::class, 'restore']);
+    Route::delete('/{filename}', [BackupController::class, 'destroy']);
+});
 });

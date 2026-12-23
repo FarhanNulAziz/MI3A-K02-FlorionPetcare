@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -13,9 +13,11 @@ import * as Sharing from 'expo-sharing';
 import {
   BackupItem,
   BackupStatusResponse,
+  deleteBackupFile,
   downloadBackupFile,
   fetchBackups,
   fetchBackupStatus,
+  restoreBackupFile,
   triggerManualBackup,
 } from '../../services/backupService';
 
@@ -32,7 +34,11 @@ const THEME = {
   border: '#E5E7EB',
   text: '#111827',
   muted: '#6B7280',
+  warningBg: '#FEF3C7',
+  warningBorder: '#FDE68A',
+  warningText: '#B45309',
   dangerBg: '#FEE2E2',
+  dangerBorder: '#FECACA',
   dangerText: '#DC2626',
 };
 
@@ -67,6 +73,11 @@ const styles = StyleSheet.create({
     color: THEME.muted,
     marginTop: 2,
   },
+  headerBadges: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   badgeSoft: {
     backgroundColor: THEME.primarySoft,
     paddingHorizontal: 12,
@@ -77,6 +88,33 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     color: THEME.primary,
+  },
+  statsRow: {
+    flexDirection: 'row',
+    gap: 12,
+    flexWrap: 'wrap',
+  },
+  statBox: {
+    flex: 1,
+    minWidth: 140,
+    backgroundColor: '#F9FAFB',
+    borderWidth: 1,
+    borderColor: THEME.border,
+    borderRadius: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+  },
+  statLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: THEME.muted,
+    textTransform: 'uppercase',
+  },
+  statValue: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: THEME.text,
+    marginTop: 4,
   },
   primaryBtn: {
     backgroundColor: THEME.primary,
@@ -90,6 +128,31 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 15,
     fontWeight: '800',
+  },
+  listHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 4,
+  },
+  listHeaderTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: THEME.text,
+  },
+  refreshBtn: {
+    backgroundColor: THEME.card,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : {}),
+  },
+  refreshBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: THEME.primaryDark,
   },
   statusBox: {
     backgroundColor: THEME.primarySoft,
@@ -127,6 +190,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 16,
+    flexWrap: 'wrap',
   },
   fileName: {
     fontSize: 15,
@@ -138,17 +202,50 @@ const styles = StyleSheet.create({
     color: THEME.muted,
     marginTop: 4,
   },
+  actionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   downloadBtn: {
     backgroundColor: THEME.primarySoft,
     borderWidth: 1,
     borderColor: '#CCFBF1',
     borderRadius: 10,
-    paddingHorizontal: 18,
-    paddingVertical: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
     ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : {}),
   },
   downloadBtnText: {
     color: THEME.primary,
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  restoreBtn: {
+    backgroundColor: THEME.warningBg,
+    borderWidth: 1,
+    borderColor: THEME.warningBorder,
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : {}),
+  },
+  restoreBtnText: {
+    color: THEME.warningText,
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  deleteBtn: {
+    backgroundColor: THEME.dangerBg,
+    borderWidth: 1,
+    borderColor: THEME.dangerBorder,
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : {}),
+  },
+  deleteBtnText: {
+    color: THEME.dangerText,
     fontSize: 13,
     fontWeight: '800',
   },
@@ -159,7 +256,7 @@ const styles = StyleSheet.create({
     paddingVertical: 24,
   },
   btnDisabled: {
-    opacity: 0.6,
+    opacity: 0.55,
   },
 });
 
@@ -182,14 +279,43 @@ const showMessage = (title: string, message: string) => {
   }
 };
 
+const confirmAction = (
+  title: string,
+  message: string,
+  onConfirm: () => void,
+) => {
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    if (window.confirm(`${title}\n\n${message}`)) {
+      onConfirm();
+    }
+  } else {
+    Alert.alert(title, message, [
+      { text: 'Batal', style: 'cancel' },
+      { text: 'Ya, Lanjutkan', style: 'destructive', onPress: onConfirm },
+    ]);
+  }
+};
+
 export default function BackupScreen({ token }: BackupScreenProps) {
   const [disk, setDisk] = useState('google');
   const [files, setFiles] = useState<BackupItem[]>([]);
   const [loadingList, setLoadingList] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [isTriggering, setIsTriggering] = useState(false);
   const [downloadingFile, setDownloadingFile] = useState<string | null>(null);
+  const [restoringFile, setRestoringFile] = useState<string | null>(null);
+  const [deletingFile, setDeletingFile] = useState<string | null>(null);
   const [statusInfo, setStatusInfo] = useState<BackupStatusResponse | null>(null);
   const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const totalBytes = useMemo(
+    () => files.reduce((sum, item) => sum + (item.size_bytes || 0), 0),
+    [files],
+  );
+  const latestBackupDate = useMemo(
+    () => (files.length > 0 ? formatDate(files[0].last_modified) : '-'),
+    [files],
+  );
 
   const stopPolling = useCallback(() => {
     if (pollTimerRef.current) {
@@ -198,18 +324,23 @@ export default function BackupScreen({ token }: BackupScreenProps) {
     }
   }, []);
 
-  const loadBackups = useCallback(async () => {
-    if (!token) return;
-    try {
-      const res = await fetchBackups(token);
-      if (res?.disk) setDisk(res.disk);
-      setFiles(Array.isArray(res?.data) ? res.data : []);
-    } catch (err: any) {
-      showMessage('Gagal Memuat', err?.message ?? 'Tidak dapat memuat daftar backup.');
-    } finally {
-      setLoadingList(false);
-    }
-  }, [token]);
+  const loadBackups = useCallback(
+    async (isManualRefresh = false) => {
+      if (!token) return;
+      if (isManualRefresh) setRefreshing(true);
+      try {
+        const res = await fetchBackups(token);
+        if (res?.disk) setDisk(res.disk);
+        setFiles(Array.isArray(res?.data) ? res.data : []);
+      } catch (err: any) {
+        showMessage('Gagal Memuat', err?.message ?? 'Tidak dapat memuat daftar backup.');
+      } finally {
+        setLoadingList(false);
+        setRefreshing(false);
+      }
+    },
+    [token],
+  );
 
   useEffect(() => {
     loadBackups();
@@ -235,7 +366,7 @@ export default function BackupScreen({ token }: BackupScreenProps) {
             showMessage('Backup Gagal', st.error || 'Proses backup gagal dijalankan.');
           }
         } catch {
-          // Biarkan interval mencoba lagi kecuali user/komponen sudah unmount
+          // Biarkan interval mencoba lagi
         }
       };
 
@@ -275,9 +406,7 @@ export default function BackupScreen({ token }: BackupScreenProps) {
       setDownloadingFile(filename);
       const localUri = await downloadBackupFile(token, filename);
 
-      if (Platform.OS === 'web') {
-        return;
-      }
+      if (Platform.OS === 'web') return;
 
       if (localUri && (await Sharing.isAvailableAsync())) {
         await Sharing.shareAsync(localUri, { mimeType: 'application/zip' });
@@ -291,6 +420,44 @@ export default function BackupScreen({ token }: BackupScreenProps) {
     }
   };
 
+  const handleRestore = (filename: string) => {
+    if (!token || restoringFile) return;
+    confirmAction(
+      'Konfirmasi Restore Database',
+      `Data database saat ini akan DITIMPA dengan isi dari "${filename}". Pastikan Anda sudah membuat backup terbaru sebelum melanjutkan.`,
+      async () => {
+        try {
+          setRestoringFile(filename);
+          const res = await restoreBackupFile(token, filename);
+          showMessage('Restore Berhasil', res?.message ?? `Database dipulihkan dari ${filename}.`);
+        } catch (err: any) {
+          showMessage('Restore Gagal', err?.message ?? 'Tidak dapat memulihkan database.');
+        } finally {
+          setRestoringFile(null);
+        }
+      },
+    );
+  };
+
+  const handleDelete = (filename: string) => {
+    if (!token || deletingFile) return;
+    confirmAction(
+      'Hapus File Backup',
+      `Yakin ingin menghapus "${filename}" secara permanen dari ${disk}?`,
+      async () => {
+        try {
+          setDeletingFile(filename);
+          await deleteBackupFile(token, filename);
+          setFiles((prev) => prev.filter((item) => item.filename !== filename));
+        } catch (err: any) {
+          showMessage('Gagal Menghapus', err?.message ?? 'Tidak dapat menghapus file backup.');
+        } finally {
+          setDeletingFile(null);
+        }
+      },
+    );
+  };
+
   return (
     <View style={styles.container}>
       <View style={styles.card}>
@@ -301,8 +468,25 @@ export default function BackupScreen({ token }: BackupScreenProps) {
               Penyimpanan: {disk || 'google'} • Jadwal otomatis harian aktif
             </Text>
           </View>
-          <View style={styles.badgeSoft}>
-            <Text style={styles.badgeSoftText}>Google Drive</Text>
+          <View style={styles.headerBadges}>
+            <View style={styles.badgeSoft}>
+              <Text style={styles.badgeSoftText}>Google Drive</Text>
+            </View>
+          </View>
+        </View>
+
+        <View style={styles.statsRow}>
+          <View style={styles.statBox}>
+            <Text style={styles.statLabel}>Total Arsip</Text>
+            <Text style={styles.statValue}>{files.length} File</Text>
+          </View>
+          <View style={styles.statBox}>
+            <Text style={styles.statLabel}>Total Ukuran</Text>
+            <Text style={styles.statValue}>{formatBytes(totalBytes)}</Text>
+          </View>
+          <View style={styles.statBox}>
+            <Text style={styles.statLabel}>Backup Terakhir</Text>
+            <Text style={styles.statValue}>{latestBackupDate}</Text>
           </View>
         </View>
 
@@ -345,6 +529,19 @@ export default function BackupScreen({ token }: BackupScreenProps) {
         )}
       </View>
 
+      <View style={styles.listHeaderRow}>
+        <Text style={styles.listHeaderTitle}>Riwayat Arsip Backup</Text>
+        <TouchableOpacity
+          style={[styles.refreshBtn, refreshing && styles.btnDisabled]}
+          onPress={() => loadBackups(true)}
+          disabled={refreshing}
+        >
+          <Text style={styles.refreshBtnText}>
+            {refreshing ? 'Memuat...' : 'Muat Ulang'}
+          </Text>
+        </TouchableOpacity>
+      </View>
+
       {loadingList ? (
         <ActivityIndicator style={{ marginTop: 24 }} color={THEME.primary} />
       ) : (
@@ -354,28 +551,55 @@ export default function BackupScreen({ token }: BackupScreenProps) {
           ListEmptyComponent={
             <Text style={styles.emptyText}>Belum ada file backup tersimpan.</Text>
           }
-          renderItem={({ item }) => (
-            <View style={styles.itemCard}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.fileName}>{item.filename}</Text>
-                <Text style={styles.fileMeta}>
-                  {formatBytes(item.size_bytes)} • {formatDate(item.last_modified)}
-                </Text>
+          renderItem={({ item }) => {
+            const isBusy =
+              downloadingFile === item.filename ||
+              restoringFile === item.filename ||
+              deletingFile === item.filename;
+
+            return (
+              <View style={styles.itemCard}>
+                <View style={{ flex: 1, minWidth: 200 }}>
+                  <Text style={styles.fileName}>{item.filename}</Text>
+                  <Text style={styles.fileMeta}>
+                    {formatBytes(item.size_bytes)} • {formatDate(item.last_modified)}
+                  </Text>
+                </View>
+
+                <View style={styles.actionsRow}>
+                  <TouchableOpacity
+                    style={[styles.restoreBtn, isBusy && styles.btnDisabled]}
+                    onPress={() => handleRestore(item.filename)}
+                    disabled={isBusy}
+                  >
+                    <Text style={styles.restoreBtnText}>
+                      {restoringFile === item.filename ? 'Memulihkan...' : 'Restore'}
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={[styles.downloadBtn, isBusy && styles.btnDisabled]}
+                    onPress={() => handleDownload(item.filename)}
+                    disabled={isBusy}
+                  >
+                    <Text style={styles.downloadBtnText}>
+                      {downloadingFile === item.filename ? 'Mengunduh...' : 'Unduh'}
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={[styles.deleteBtn, isBusy && styles.btnDisabled]}
+                    onPress={() => handleDelete(item.filename)}
+                    disabled={isBusy}
+                  >
+                    <Text style={styles.deleteBtnText}>
+                      {deletingFile === item.filename ? 'Menghapus...' : 'Hapus'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
               </View>
-              <TouchableOpacity
-                style={[
-                  styles.downloadBtn,
-                  downloadingFile === item.filename && styles.btnDisabled,
-                ]}
-                onPress={() => handleDownload(item.filename)}
-                disabled={downloadingFile === item.filename}
-              >
-                <Text style={styles.downloadBtnText}>
-                  {downloadingFile === item.filename ? 'Mengunduh...' : 'Unduh'}
-                </Text>
-              </TouchableOpacity>
-            </View>
-          )}
+            );
+          }}
         />
       )}
     </View>

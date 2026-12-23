@@ -129,3 +129,41 @@ export async function downloadBackupFile(
 
   return result.uri;
 }
+
+export async function restoreBackupFile(
+  token: string,
+  filename: string,
+): Promise<{ message: string }> {
+  const safeName = encodeURIComponent(filename);
+  const res = await fetch(`${BASE_URL}/admin/backups/${safeName}/restore`, {
+    method: "POST",
+    headers: await authHeaders(token),
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(
+      data?.error ||
+        data?.message ||
+        `Gagal memulihkan database (${res.status})`,
+    );
+  }
+  return data;
+}
+
+export async function deleteBackupFile(
+  token: string,
+  filename: string,
+): Promise<{ message: string }> {
+  const safeName = encodeURIComponent(filename);
+  const res = await fetch(`${BASE_URL}/admin/backups/${safeName}`, {
+    method: "DELETE",
+    headers: await authHeaders(token),
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.message || `Gagal menghapus backup (${res.status})`);
+  }
+  return data;
+}
