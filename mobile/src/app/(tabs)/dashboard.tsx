@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, ActivityIndicator, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, ActivityIndicator, TouchableOpacity, Platform } from 'react-native';
 import { useRouter } from 'expo-router';
 import { getUser } from '../../utils/storage';
 import api from '../../config/api';
@@ -27,6 +27,24 @@ export default function Beranda() {
       totalLayanan: 0,
     }
   );
+
+  // Ubah judul tab browser sesuai peran saat dibuka di Web
+  useEffect(() => {
+    if (Platform.OS === 'web') {
+      const roleName = String(user?.role || '').toLowerCase();
+      if (roleName === 'admin') {
+        document.title = 'Dashboard Admin | Florion Petcare';
+      } else if (roleName === 'manajer') {
+        document.title = 'Dashboard Manajer | Florion Petcare';
+      } else if (roleName === 'dokter') {
+        document.title = 'Dashboard Dokter | Florion Petcare';
+      } else if (roleName === 'paramedik') {
+        document.title = 'Dashboard Paramedik | Florion Petcare';
+      } else {
+        document.title = 'Dashboard | Florion Petcare';
+      }
+    }
+  }, [user?.role]);
 
   useEffect(() => {
     const fetchDashboardData = async () => {

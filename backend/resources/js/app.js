@@ -16,6 +16,26 @@ import { getToken } from './src/utils/storage';
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 
+// Konfigurasi URL untuk Web & Deep Linking
+const linking = {
+    prefixes: ['http://localhost:8081', 'http://192.168.1.2:8081'],
+    config: {
+        screens: {
+            Login: 'login',
+            MainTabs: {
+                path: '',
+                screens: {
+                    Beranda: 'dashboard',
+                    Pemilik: 'pemilik',
+                    Pasien: 'pasien',
+                    Layanan: 'layanan',
+                    Profil: 'profil',
+                },
+            },
+        },
+    },
+};
+
 // Halaman Tab Utama (Setelah Login)
 function MainTabs() {
     return (
@@ -28,11 +48,31 @@ function MainTabs() {
             }}
         >
             {/* Contoh Tab, sesuaikan dengan komponen kalian */}
-            <Tab.Screen name="Beranda" component={() => <View><Text>Beranda</Text></View>} />
-            <Tab.Screen name="Pemilik" component={OwnerListScreen} />
-            <Tab.Screen name="Pasien" component={PatientListScreen} />
-            <Tab.Screen name="Layanan" component={ServiceListScreen} />
-            <Tab.Screen name="Profil" component={() => <View><Text>Profil</Text></View>} />
+            <Tab.Screen
+                name="Beranda"
+                component={() => <View><Text>Beranda</Text></View>}
+                options={{ title: 'Dashboard | Florion Petcare' }}
+            />
+            <Tab.Screen
+                name="Pemilik"
+                component={OwnerListScreen}
+                options={{ title: 'Data Pemilik | Florion Petcare' }}
+            />
+            <Tab.Screen
+                name="Pasien"
+                component={PatientListScreen}
+                options={{ title: 'Data Pasien | Florion Petcare' }}
+            />
+            <Tab.Screen
+                name="Layanan"
+                component={ServiceListScreen}
+                options={{ title: 'Master Layanan | Florion Petcare' }}
+            />
+            <Tab.Screen
+                name="Profil"
+                component={() => <View><Text>Profil</Text></View>}
+                options={{ title: 'Profil | Florion Petcare' }}
+            />
         </Tab.Navigator>
     );
 }
@@ -60,14 +100,24 @@ export default function App() {
     }
 
     return (
-        <NavigationContainer>
+        <NavigationContainer
+            linking={linking}
+            documentTitle={{
+                formatter: (options, route) =>
+                    `${options?.title ?? route?.name ?? 'Florion Petcare'}`,
+            }}
+        >
             <Stack.Navigator screenOptions={{ headerShown: false }}>
                 {isLoggedIn ? (
                     // Jika sudah login
                     <Stack.Screen name="MainTabs" component={MainTabs} />
                 ) : (
                     // Jika belum login
-                    <Stack.Screen name="Login" component={LoginScreen} />
+                    <Stack.Screen
+                        name="Login"
+                        component={LoginScreen}
+                        options={{ title: 'Login | Florion Petcare' }}
+                    />
                 )}
             </Stack.Navigator>
         </NavigationContainer>

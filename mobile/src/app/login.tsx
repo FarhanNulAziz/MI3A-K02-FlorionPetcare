@@ -65,7 +65,7 @@ export default function LoginScreen() {
                 await saveSession(response.access_token, response.user);
             }
 
-            setAlert({ visible: true, title: 'Login Berhasil', message: `Selamat datang kembali, ${response.user.name}!`, type: 'success', onConfirm: () => router.replace('/(tabs)') });
+            setAlert({ visible: true, title: 'Login Berhasil', message: `Selamat datang kembali, ${response.user.name}!`, type: 'success', onConfirm: () => router.replace('/dashboard') });
 
         } catch (error: any) {
             const message = error.response?.data?.message || 'Terjadi kesalahan jaringan';

@@ -14,6 +14,7 @@ import api from '../config/api';
 
 const PAGE_TITLES: Record<string, string> = {
   '/': 'Dashboard',
+  '/dashboard': 'Dashboard',
   '/pemilik': 'Data Pemilik',
   '/owner-detail': 'Detail Pemilik',
   '/pasien': 'Data Pasien',
@@ -68,7 +69,7 @@ export default function DesktopSidebar({ children }: { children: React.ReactNode
               window.sessionStorage.removeItem('fp_public_landing');
             }
             if (pathname === '/') {
-              router.replace('/(tabs)' as any);
+              router.replace('/dashboard' as any);
             }
           }
         }
@@ -118,7 +119,7 @@ export default function DesktopSidebar({ children }: { children: React.ReactNode
   const canAccessKeuangan = ['admin', 'manajer'].includes(role);
 
   const menuItems = [
-    { label: 'Dashboard', route: '/(tabs)', icon: '📊', visible: true, matchPaths: ['/', '/(tabs)'] },
+    { label: 'Dashboard', route: '/dashboard', icon: '📊', visible: true, matchPaths: ['/dashboard'] },
     { label: 'Data Pemilik', route: '/pemilik', icon: '👤', visible: canAccessPemilik, matchPaths: ['/pemilik', '/owner-detail'] },
     { label: role === 'pemilik' ? 'Hewan Saya' : 'Data Pasien', route: '/pasien', icon: '🐶', visible: canAccessPasien, matchPaths: ['/pasien', '/patient-detail'] },
     { label: 'Rawat Inap', route: '/inpatient', icon: '🏥', visible: canAccessRawatInap, matchPaths: ['/inpatient', '/inpatient-detail'] },
@@ -176,8 +177,8 @@ export default function DesktopSidebar({ children }: { children: React.ReactNode
         >
           {menuItems.map((item) => {
             const isActive =
-              item.route === '/(tabs)'
-                ? pathname === '/' || pathname === '/(tabs)'
+              item.route === '/dashboard'
+                ? pathname === '/dashboard'
                 : item.matchPaths.some((p) => pathname.startsWith(p));
             return (
               <TouchableOpacity

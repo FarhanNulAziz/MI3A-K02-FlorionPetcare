@@ -92,7 +92,7 @@ function CustomDrawerContent(props: any) {
       </View>
 
       <ScrollView contentContainerStyle={styles.menuContainer} showsVerticalScrollIndicator={false}>
-        <MenuItem title="Dashboard" icon={'\u{1F4CA}'} path="/" />
+        <MenuItem title="Dashboard" icon={'\u{1F4CA}'} path="/dashboard" />
         {canAccessPemilik && <MenuItem title="Data Pemilik" icon={'\u{1F464}'} path="/pemilik" />}
         {canAccessPasien && (
           <MenuItem
@@ -193,7 +193,7 @@ export default function TabLayout() {
           overlayColor: 'rgba(0,0,0,0.4)',
         }}
       >
-        <Drawer.Screen name="index" options={{ title: 'Dashboard' }} />
+        <Drawer.Screen name="dashboard" options={{ title: 'Dashboard' }} />
         <Drawer.Screen name="pemilik" options={{ title: 'Data Pemilik' }} />
         <Drawer.Screen name="pasien" options={{ title: 'Data Pasien' }} />
         <Drawer.Screen name="layanan" options={{ title: 'Master Layanan' }} />
