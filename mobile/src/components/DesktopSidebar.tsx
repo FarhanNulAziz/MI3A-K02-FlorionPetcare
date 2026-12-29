@@ -63,13 +63,10 @@ export default function DesktopSidebar({ children }: { children: React.ReactNode
         if (mounted) {
           setUser(data ?? null);
           setAuthReady(true);
-          if (data) {
+          if (data && pathname !== '/') {
             setIsPublicLanding(false);
             if (typeof window !== 'undefined' && window.sessionStorage) {
               window.sessionStorage.removeItem('fp_public_landing');
-            }
-            if (pathname === '/') {
-              router.replace('/dashboard' as any);
             }
           }
         }
@@ -87,6 +84,7 @@ export default function DesktopSidebar({ children }: { children: React.ReactNode
     };
   }, [pathname]);
 
+  const isLandingPage = pathname === '/';
   const isAuthPage = pathname.includes('login') || pathname.includes('register');
   const isFormPage = pathname.includes('-form');
   const showDesktopShell =
@@ -94,6 +92,7 @@ export default function DesktopSidebar({ children }: { children: React.ReactNode
     width >= 900 &&
     Boolean(user) &&
     !isAuthPage &&
+    !isLandingPage &&
     !isPublicLanding;
   const showSidebar = showDesktopShell && !isFormPage;
 
