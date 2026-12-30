@@ -350,10 +350,13 @@ export default function BackupScreen({ token }: BackupScreenProps) {
   const startPolling = useCallback(
     (runId: string) => {
       stopPolling();
+      let errorCount = 0;
+      const MAX_ERRORS = 5;
 
       const checkOnce = async () => {
         try {
           const st = await fetchBackupStatus(token, runId);
+          errorCount = 0;
           setStatusInfo({ ...st, run_id: st.run_id ?? runId });
 
           if (st.status === 'completed') {
@@ -364,9 +367,20 @@ export default function BackupScreen({ token }: BackupScreenProps) {
             stopPolling();
             setIsTriggering(false);
             showMessage('Backup Gagal', st.error || 'Proses backup gagal dijalankan.');
+          } else if (st.status !== 'queued' && st.status !== 'running') {
+            stopPolling();
+            setIsTriggering(false);
           }
-        } catch {
-          // Biarkan interval mencoba lagi
+        } catch (err: any) {
+          errorCount += 1;
+          if (errorCount >= MAX_ERRORS) {
+            stopPolling();
+            setIsTriggering(false);
+            showMessage(
+              'Gagal Memantau Backup',
+              err?.message ?? 'Tidak dapat mengambil status backup dari server.',
+            );
+          }
         }
       };
 
