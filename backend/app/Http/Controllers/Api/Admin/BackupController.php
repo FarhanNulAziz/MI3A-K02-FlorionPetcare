@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Jobs\RunDatabaseBackupJob;
+use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Cache;
@@ -36,18 +37,37 @@ class BackupController extends Controller
         return (bool) preg_match('/^[A-Za-z0-9._-]+\.zip$/', $filename);
     }
 
+    private function findPathByFilename(Filesystem $disk, string $filename): ?string
+    {
+        $prefixedPath = $this->backupPrefix() . '/' . $filename;
+        if ($disk->exists($prefixedPath)) {
+            return $prefixedPath;
+        }
+
+        if ($disk->exists($filename)) {
+            return $filename;
+        }
+
+        // Cari di seluruh folder disk berdasarkan basename
+        return collect($disk->allFiles())
+            ->first(fn (string $path) => basename($path) === $filename);
+    }
+
     public function index(): JsonResponse
     {
-        $disk = Storage::disk($this->diskName());
-        $prefix = $this->backupPrefix();
+        set_time_limit(120);
 
-        $files = collect($disk->allFiles($prefix))
+        $disk = Storage::disk($this->diskName());
+
+        $files = collect($disk->allFiles())
             ->filter(fn (string $path) => str_ends_with(strtolower($path), '.zip'))
             ->map(fn (string $path) => [
                 'filename' => basename($path),
                 'path' => $path,
-                'size_bytes' => $disk->size($path),
-                'last_modified' => date(DATE_ATOM, $disk->lastModified($path)),
+                'size_bytes' => $disk->size($path) ?? 0,
+                'last_modified' => $disk->lastModified($path)
+                    ? date(DATE_ATOM, $disk->lastModified($path))
+                    : now()->toIso8601String(),
             ])
             ->sortByDesc('last_modified')
             ->values();
@@ -103,9 +123,9 @@ class BackupController extends Controller
         }
 
         $disk = Storage::disk($this->diskName());
-        $path = $this->backupPrefix() . '/' . $filename;
+        $path = $this->findPathByFilename($disk, $filename);
 
-        if (! $disk->exists($path)) {
+        if (! $path) {
             return response()->json(['message' => 'File backup tidak ditemukan.'], 404);
         }
 
@@ -132,14 +152,16 @@ class BackupController extends Controller
 
     public function restore(string $filename): JsonResponse
     {
+        set_time_limit(120);
+
         if (! $this->isValidFilename($filename)) {
             return response()->json(['message' => 'Nama file backup tidak valid.'], 422);
         }
 
         $disk = Storage::disk($this->diskName());
-        $remotePath = $this->backupPrefix() . '/' . $filename;
+        $remotePath = $this->findPathByFilename($disk, $filename);
 
-        if (! $disk->exists($remotePath)) {
+        if (! $remotePath) {
             return response()->json(['message' => 'File backup tidak ditemukan di penyimpanan.'], 404);
         }
 
@@ -240,9 +262,9 @@ class BackupController extends Controller
         }
 
         $disk = Storage::disk($this->diskName());
-        $path = $this->backupPrefix() . '/' . $filename;
+        $path = $this->findPathByFilename($disk, $filename);
 
-        if (! $disk->exists($path)) {
+        if (! $path) {
             return response()->json(['message' => 'File backup tidak ditemukan.'], 404);
         }
 
@@ -253,3 +275,4 @@ class BackupController extends Controller
         ], 200);
     }
 }
+
