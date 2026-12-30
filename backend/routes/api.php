@@ -1,5 +1,8 @@
 <?php
 
+use App\Http\Controllers\Api\Admin\AdminUserController;
+use App\Http\Controllers\Api\Admin\BackupController;
+use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\HospitalizationController;
 use App\Http\Controllers\OwnerController;
@@ -8,8 +11,6 @@ use App\Http\Controllers\ReportController;
 use App\Http\Controllers\ServiceController;
 use App\Http\Controllers\TransactionController;
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\Api\NotificationController;
-use App\Http\Controllers\Api\Admin\BackupController;
 
 // Public Routes
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
@@ -98,5 +99,14 @@ Route::prefix('admin/backups')->middleware('role:admin')->group(function () {
     Route::get('/{filename}/download', [BackupController::class, 'download']);
     Route::post('/{filename}/restore', [BackupController::class, 'restore']);
     Route::delete('/{filename}', [BackupController::class, 'destroy']);
+});
+
+// Kelola Pengguna / Karyawan — khusus Admin
+Route::prefix('admin/users')->middleware('role:admin')->group(function () {
+    Route::get('/', [AdminUserController::class, 'index']);
+    Route::post('/', [AdminUserController::class, 'store']);
+    Route::put('/{id}', [AdminUserController::class, 'update']);
+    Route::patch('/{id}/status', [AdminUserController::class, 'toggleStatus']);
+    Route::patch('/{id}/reset-password', [AdminUserController::class, 'resetPassword']);
 });
 });

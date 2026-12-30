@@ -71,13 +71,13 @@ function CustomDrawerContent(props: any) {
   };
 
   const role = String(user?.role || '').toLowerCase();
-  const canAccessPemilik = ['admin', 'manajer', 'paramedik'].includes(role);
-  const canAccessPasien = ['admin', 'manajer', 'dokter', 'paramedik', 'pemilik'].includes(role);
-  const canAccessRawatInap = ['admin', 'manajer', 'dokter', 'paramedik'].includes(role);
-  const canAccessLayanan = ['admin', 'manajer'].includes(role);
-  const canAccessKasir = ['admin', 'manajer'].includes(role);
-  const canAccesLaporan = ['admin', 'manajer', 'dokter'].includes(role);
-  const canAccesKeuangan = ['admin', 'manajer'].includes(role);
+  const canAccessPemilik = ['admin', 'paramedik'].includes(role);
+  const canAccessPasien = ['admin', 'dokter', 'paramedik', 'pemilik'].includes(role);
+  const canAccessRawatInap = ['admin', 'dokter', 'paramedik'].includes(role);
+  const canAccessLayanan = role === 'admin';
+  const canAccessKasir = role === 'admin';
+  const canAccessLaporan = ['admin', 'dokter'].includes(role);
+  const canAccessKeuangan = role === 'admin';
 
   return (
     <View style={{ flex: 1, backgroundColor: '#FFFFFF' }}>
@@ -107,11 +107,14 @@ function CustomDrawerContent(props: any) {
         {canAccessLayanan && <MenuItem title="Master Layanan" icon={'\u{1F489}'} path="/layanan" />}
         {canAccessKasir && <MenuItem title="Kasir / Transaksi" icon={'\u{1F4B3}'} path="/pos" />}
         {canAccessKasir && <MenuItem title="Riwayat Transaksi" icon={'\u{1F4DC}'} path="/riwayat-transaksi" />}
-        {canAccesLaporan && <MenuItem title="Laporan Kunjungan" icon={'\u{1F4CA}'} path="/laporan-kunjungan" />}
+        {canAccessLaporan && <MenuItem title="Laporan Kunjungan" icon={'\u{1F4CA}'} path="/laporan-kunjungan" />}
         {role === 'admin' && (
           <MenuItem title="Notifikasi WhatsApp" icon={'\u{1F4AC}'} path="/notifikasi-wa" />
         )}
-        {canAccesKeuangan && <MenuItem title="Laporan Keuangan" icon={'\u{1F4B0}'} path="/laporan-keuangan" />}
+        {canAccessKeuangan && <MenuItem title="Laporan Keuangan" icon={'\u{1F4B0}'} path="/laporan-keuangan" />}
+        {role === 'admin' && (
+          <MenuItem title="Kelola Pengguna" icon={'\u{1F465}'} path="/kelola-pengguna" />
+        )}
         <MenuItem title="Profil Saya" icon={'\u{2699}\u{FE0F}'} path="/profil" />
       </ScrollView>
 
@@ -200,6 +203,7 @@ export default function TabLayout() {
         <Drawer.Screen name="profil" options={{ title: 'Profil Saya' }} />
         <Drawer.Screen name="laporan-kunjungan" options={{ title: 'Laporan Kunjungan' }} />
         <Drawer.Screen name="notifikasi-wa" options={{ title: 'Notifikasi WhatsApp' }} />
+        <Drawer.Screen name="kelola-pengguna" options={{ title: 'Kelola Pengguna' }} />
       </Drawer>
 
       <ProfileMenu

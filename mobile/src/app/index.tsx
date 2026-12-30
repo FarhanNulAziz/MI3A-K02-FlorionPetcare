@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Platform,
   View, Text, StyleSheet, ScrollView, Pressable,
@@ -15,6 +15,9 @@ export default function LandingPage() {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const isDesktop = width >= 900;
+
+  // State untuk PWA install prompt
+  const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
 
   // Animasi utama & per section
   const navAnim = useRef(new Animated.Value(0)).current;
@@ -43,6 +46,19 @@ export default function LandingPage() {
   ];
 
   const nativeDriver = Platform.OS !== 'web';
+
+  // Tangkap event beforeinstallprompt untuk PWA (Android/Chrome/Desktop)
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+
+    const handler = (e: Event) => {
+      e.preventDefault();
+      setDeferredPrompt(e);
+    };
+
+    window.addEventListener('beforeinstallprompt', handler);
+    return () => window.removeEventListener('beforeinstallprompt', handler);
+  }, []);
 
   useEffect(() => {
     // 1. Sequence animasi masuk tiap bagian secara berurutan
@@ -97,6 +113,17 @@ export default function LandingPage() {
     Linking.openURL(`https://wa.me/6285363660544?text=${message}`);
   };
 
+  const handleInstallApp = async () => {
+    if (deferredPrompt) {
+      try {
+        deferredPrompt.prompt();
+        await deferredPrompt.userChoice;
+      } catch (e) {
+        // Jika prompt sudah pernah dipakai sebelumnya tanpa refresh halaman
+      }
+    }
+  };
+
   const slideUp = (anim: Animated.Value, distance = 22) => ({
     opacity: anim,
     transform: [
@@ -141,7 +168,6 @@ export default function LandingPage() {
 
         {/* HERO SECTION */}
         <View style={styles.heroOuter}>
-          {/* Latar Belakang Foto Kucing Lebih Jelas (Terlihat Natural di Sisi Kanan) */}
           <Image
             source={{
               uri: 'https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?q=80&w=1400&auto=format&fit=crop',
@@ -196,6 +222,12 @@ export default function LandingPage() {
                 <Pressable style={styles.btnSecondary} onPress={handleOpenWhatsApp}>
                   <Text style={styles.btnSecondaryText}>💬 Hubungi Klinik</Text>
                 </Pressable>
+
+                {Platform.OS === 'web' && (
+                  <Pressable style={styles.btnDownload} onPress={handleInstallApp}>
+                    <Text style={styles.btnDownloadText}>📲 Pasang Aplikasi</Text>
+                  </Pressable>
+                )}
               </View>
 
               {/* Info Dokter Penanggung Jawab */}
@@ -465,9 +497,16 @@ export default function LandingPage() {
                 Masuk untuk memantau profil hewan peliharaan Anda atau mengelola operasional layanan klinik.
               </Text>
             </View>
-            <Pressable style={styles.btnCtaWhite} onPress={() => router.push('/login')}>
-              <Text style={styles.btnCtaWhiteText}>Masuk Sekarang →</Text>
-            </Pressable>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+              <Pressable style={styles.btnCtaWhite} onPress={() => router.push('/login')}>
+                <Text style={styles.btnCtaWhiteText}>Masuk Sekarang →</Text>
+              </Pressable>
+              {Platform.OS === 'web' && (
+                <Pressable style={styles.btnCtaOutline} onPress={handleInstallApp}>
+                  <Text style={styles.btnCtaOutlineText}>📲 Pasang Aplikasi</Text>
+                </Pressable>
+              )}
+            </View>
           </LinearGradient>
         </Animated.View>
 
@@ -601,6 +640,13 @@ const styles = StyleSheet.create({
     borderColor: '#D1D5DB',
   },
   btnSecondaryText: { color: '#111827', fontSize: 14, fontWeight: '700' },
+  btnDownload: {
+    backgroundColor: '#111827',
+    paddingVertical: 14,
+    paddingHorizontal: 20,
+    borderRadius: 12,
+  },
+  btnDownloadText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
   doctorInlineCard: {
     alignSelf: 'flex-start',
     flexDirection: 'row',
@@ -892,6 +938,14 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   btnCtaWhiteText: { color: '#0D9488', fontSize: 14, fontWeight: '800' },
+  btnCtaOutline: {
+    borderWidth: 1.5,
+    borderColor: 'rgba(255,255,255,0.85)',
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    borderRadius: 12,
+  },
+  btnCtaOutlineText: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
 
   // FOOTER
   footer: {

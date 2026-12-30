@@ -39,6 +39,7 @@ export const ENDPOINTS = {
   DAILY_MONITORING: (hospId) =>
     `${GATEWAY_URL}/inpatient/hospitalizations/${hospId}/monitorings`,
   NOTIFICATIONS: `${GATEWAY_URL}/notifications`,
+  ADMIN_USERS: `${GATEWAY_URL}/admin/users`,
 };
 
 api.interceptors.request.use(async (config) => {

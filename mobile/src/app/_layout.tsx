@@ -6,7 +6,7 @@ import DesktopSidebar from '../components/DesktopSidebar';
 export default function RootLayout() {
   const pathname = usePathname();
 
-  // EFEK GLOBAL UNTUK MENGUBAH JUDUL TAB BROWSER
+  // EFEK GLOBAL UNTUK MENGUBAH JUDUL TAB BROWSER & DAFTAR PWA
   useEffect(() => {
     if (Platform.OS === "web") {
       let pageTitle = "Florion Petcare";
@@ -55,6 +55,46 @@ export default function RootLayout() {
 
       // Ubah judul di tab browser
       document.title = pageTitle;
+
+      // Pastikan tag manifest & service worker terpasang di mode SPA (output: "single")
+      if (!document.querySelector('link[rel="manifest"]')) {
+        const link = document.createElement('link');
+        link.rel = 'manifest';
+        link.href = '/manifest.json';
+        document.head.appendChild(link);
+      }
+
+      if (!document.querySelector('meta[name="theme-color"]')) {
+        const meta = document.createElement('meta');
+        meta.name = 'theme-color';
+        meta.content = '#0D9488';
+        document.head.appendChild(meta);
+      }
+
+      if (!document.querySelector('meta[name="mobile-web-app-capable"]')) {
+        const metaMobile = document.createElement('meta');
+        metaMobile.name = 'mobile-web-app-capable';
+        metaMobile.content = 'yes';
+        document.head.appendChild(metaMobile);
+      }
+
+      if (!document.querySelector('meta[name="apple-mobile-web-app-capable"]')) {
+        const metaApple = document.createElement('meta');
+        metaApple.name = 'apple-mobile-web-app-capable';
+        metaApple.content = 'yes';
+        document.head.appendChild(metaApple);
+      }
+
+      if (!document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')) {
+        const metaStatus = document.createElement('meta');
+        metaStatus.name = 'apple-mobile-web-app-status-bar-style';
+        metaStatus.content = 'black-translucent';
+        document.head.appendChild(metaStatus);
+      }
+
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+      }
     }
   }, [pathname]);
 

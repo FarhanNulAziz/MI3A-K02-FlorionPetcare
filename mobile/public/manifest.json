@@ -1,0 +1,25 @@
+{
+  "id": "/",
+  "name": "Florion Petcare",
+  "short_name": "Florion",
+  "description": "Praktek Dokter Hewan & Petshop Sawahlunto",
+  "start_url": "/",
+  "scope": "/",
+  "display": "fullscreen",
+  "background_color": "#FFFFFF",
+  "theme_color": "#0D9488",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

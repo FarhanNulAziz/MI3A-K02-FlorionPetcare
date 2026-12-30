@@ -36,6 +36,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/notifikasi-wa': 'Notifikasi WhatsApp',
   '/backup': 'Backup Data',
   '/profil': 'Profil Saya',
+  '/kelola-pengguna': 'Kelola Pengguna',
 };
 
 let cachedSidebarUser: any = undefined;
@@ -129,6 +130,7 @@ export default function DesktopSidebar({ children }: { children: React.ReactNode
     { label: 'Laporan Keuangan', route: '/laporan-keuangan', icon: '💰', visible: canAccessKeuangan, matchPaths: ['/laporan-keuangan'] },
     { label: 'Notifikasi WhatsApp', route: '/notifikasi-wa', icon: '💬', visible: role === 'admin', matchPaths: ['/notifikasi-wa'] },
     { label: 'Backup Data', route: '/backup', icon: '💾', visible: role === 'admin', matchPaths: ['/backup'] },
+    { label: 'Kelola Pengguna', route: '/kelola-pengguna', icon: '👥', visible: role === 'admin', matchPaths: ['/kelola-pengguna'] },
     { label: 'Profil Saya', route: '/profil', icon: '⚙️', visible: true, matchPaths: ['/profil'] },
   ].filter((item) => item.visible);
 
