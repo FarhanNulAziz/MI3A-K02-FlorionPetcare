@@ -1,7 +1,7 @@
 import { Platform } from "react-native";
 import * as FileSystem from "expo-file-system/legacy";
 import { getToken } from "../utils/storage";
-import api from "../config/api";
+import api, { BASE_URL as API_BASE_URL } from "../config/api";
 
 export interface BackupItem {
   filename: string;
@@ -18,12 +18,14 @@ export interface BackupStatusResponse {
   updated_at?: string;
 }
 
-const RAW_BASE_URL =
-  process.env.EXPO_PUBLIC_API_URL ??
-  (api?.defaults?.baseURL as string | undefined) ??
-  "http://127.0.0.1:8000/api";
-
-const BASE_URL = RAW_BASE_URL.replace(/\/+$/, "");
+const getBaseUrl = (): string => {
+  const raw =
+    process.env.EXPO_PUBLIC_API_URL ||
+    api?.defaults?.baseURL ||
+    API_BASE_URL ||
+    "";
+  return raw.replace(/\/+$/, "");
+};
 
 async function resolveToken(token?: string | null): Promise<string> {
   const candidate = (token && token.trim()) || (await getToken()) || "";
@@ -42,44 +44,58 @@ async function authHeaders(token?: string | null, accept = "application/json") {
 }
 
 export async function fetchBackups(
-  token: string,
+  token?: string,
 ): Promise<{ disk: string; data: BackupItem[] }> {
-  const res = await fetch(`${BASE_URL}/admin/backups`, {
-    headers: await authHeaders(token),
-  });
-  if (!res.ok) {
-    throw new Error(`Gagal memuat riwayat backup (${res.status})`);
+  try {
+    const headers = await authHeaders(token);
+    const res = await api.get("/admin/backups", { headers });
+    return res.data;
+  } catch (err: any) {
+    const status = err?.response?.status;
+    const msg =
+      err?.response?.data?.message ||
+      err?.message ||
+      `Gagal memuat riwayat backup (${status ?? "network"})`;
+    throw new Error(msg);
   }
-  return res.json();
 }
 
 export async function triggerManualBackup(
-  token: string,
+  token?: string,
 ): Promise<{ run_id: string; status: string; message: string }> {
-  const res = await fetch(`${BASE_URL}/admin/backups`, {
-    method: "POST",
-    headers: await authHeaders(token),
-  });
-  if (res.status !== 202 && !res.ok) {
-    throw new Error(`Gagal menjadwalkan backup (${res.status})`);
+  try {
+    const headers = await authHeaders(token);
+    const res = await api.post("/admin/backups", {}, { headers });
+    return res.data;
+  } catch (err: any) {
+    const status = err?.response?.status;
+    const msg =
+      err?.response?.data?.message ||
+      err?.message ||
+      `Gagal menjadwalkan backup (${status ?? "network"})`;
+    throw new Error(msg);
   }
-  return res.json();
 }
 
 export async function fetchBackupStatus(
   token: string,
   runId: string,
 ): Promise<BackupStatusResponse> {
-  const res = await fetch(
-    `${BASE_URL}/admin/backups/status/${encodeURIComponent(runId)}`,
-    {
-      headers: await authHeaders(token),
-    },
-  );
-  if (!res.ok) {
-    throw new Error(`Gagal mengecek status backup (${res.status})`);
+  try {
+    const headers = await authHeaders(token);
+    const res = await api.get(
+      `/admin/backups/status/${encodeURIComponent(runId)}`,
+      { headers },
+    );
+    return res.data;
+  } catch (err: any) {
+    const status = err?.response?.status;
+    const msg =
+      err?.response?.data?.message ||
+      err?.message ||
+      `Gagal mengecek status backup (${status ?? "network"})`;
+    throw new Error(msg);
   }
-  return res.json();
 }
 
 export async function downloadBackupFile(
@@ -87,7 +103,12 @@ export async function downloadBackupFile(
   filename: string,
 ): Promise<string | null> {
   const safeName = encodeURIComponent(filename);
-  const url = `${BASE_URL}/admin/backups/${safeName}/download`;
+  const baseUrl = getBaseUrl();
+  if (!baseUrl) {
+    throw new Error("Base URL API tidak ditemukan.");
+  }
+
+  const url = `${baseUrl}/admin/backups/${safeName}/download`;
   const headers = await authHeaders(token, "application/octet-stream");
 
   if (Platform.OS === "web") {
@@ -134,36 +155,41 @@ export async function restoreBackupFile(
   token: string,
   filename: string,
 ): Promise<{ message: string }> {
-  const safeName = encodeURIComponent(filename);
-  const res = await fetch(`${BASE_URL}/admin/backups/${safeName}/restore`, {
-    method: "POST",
-    headers: await authHeaders(token),
-  });
-
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(
-      data?.error ||
-        data?.message ||
-        `Gagal memulihkan database (${res.status})`,
+  try {
+    const safeName = encodeURIComponent(filename);
+    const headers = await authHeaders(token);
+    const res = await api.post(
+      `/admin/backups/${safeName}/restore`,
+      {},
+      { headers },
     );
+    return res.data;
+  } catch (err: any) {
+    const status = err?.response?.status;
+    const msg =
+      err?.response?.data?.error ||
+      err?.response?.data?.message ||
+      err?.message ||
+      `Gagal memulihkan database (${status ?? "network"})`;
+    throw new Error(msg);
   }
-  return data;
 }
 
 export async function deleteBackupFile(
   token: string,
   filename: string,
 ): Promise<{ message: string }> {
-  const safeName = encodeURIComponent(filename);
-  const res = await fetch(`${BASE_URL}/admin/backups/${safeName}`, {
-    method: "DELETE",
-    headers: await authHeaders(token),
-  });
-
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(data?.message || `Gagal menghapus backup (${res.status})`);
+  try {
+    const safeName = encodeURIComponent(filename);
+    const headers = await authHeaders(token);
+    const res = await api.delete(`/admin/backups/${safeName}`, { headers });
+    return res.data;
+  } catch (err: any) {
+    const status = err?.response?.status;
+    const msg =
+      err?.response?.data?.message ||
+      err?.message ||
+      `Gagal menghapus backup (${status ?? "network"})`;
+    throw new Error(msg);
   }
-  return data;
 }

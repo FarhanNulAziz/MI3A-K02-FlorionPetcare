@@ -11,7 +11,6 @@ import {
   View,
 } from 'react-native';
 import api from '../../config/api';
-import { getToken } from '../../utils/storage';
 
 type NotificationScreenProps = {
   token?: string;
@@ -41,13 +40,6 @@ interface LogItem {
   response_log?: string;
   created_at: string;
 }
-
-const RAW_BASE_URL =
-  process.env.EXPO_PUBLIC_API_URL ??
-  (api?.defaults?.baseURL as string | undefined) ??
-  'http://192.168.1.9:8000/api';
-
-const BASE_URL = RAW_BASE_URL.replace(/\/+$/, '');
 
 const THEME = {
   primary: '#0D9488',
@@ -104,31 +96,24 @@ export default function NotificationScreen({ token: propToken }: NotificationScr
   // Filter log
   const [logFilter, setLogFilter] = useState<'all' | 'sent' | 'failed' | 'simulated'>('all');
 
-  const authHeaders = useCallback(async () => {
-    const raw = (propToken && propToken.trim()) || (await getToken()) || '';
-    const clean = raw.replace(/^Bearer\s+/i, '').trim();
-    if (!clean) throw new Error('Sesi login tidak ditemukan. Silakan login ulang.');
-    return {
-      Accept: 'application/json',
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${clean}`,
-    };
+  const requestConfig = useMemo(() => {
+    const clean = propToken ? propToken.replace(/^Bearer\s+/i, '').trim() : '';
+    return clean ? { headers: { Authorization: `Bearer ${clean}` } } : {};
   }, [propToken]);
 
   const loadAll = useCallback(
     async (isRefresh = false) => {
       if (isRefresh) setRefreshing(true);
       try {
-        const headers = await authHeaders();
         const [ownersRes, tplRes, logsRes] = await Promise.all([
-          fetch(`${BASE_URL}/owners`, { headers }),
-          fetch(`${BASE_URL}/notifications/templates`, { headers }),
-          fetch(`${BASE_URL}/notifications/logs`, { headers }),
+          api.get('/owners', requestConfig),
+          api.get('/notifications/templates', requestConfig),
+          api.get('/notifications/logs', requestConfig),
         ]);
 
-        const ownersJson = ownersRes.ok ? await ownersRes.json() : { data: [] };
-        const tplJson = tplRes.ok ? await tplRes.json() : { data: [] };
-        const logsJson = logsRes.ok ? await logsRes.json() : { data: [] };
+        const ownersJson = ownersRes?.data ?? {};
+        const tplJson = tplRes?.data ?? {};
+        const logsJson = logsRes?.data ?? {};
 
         const ownerList: OwnerItem[] = Array.isArray(ownersJson?.data)
           ? ownersJson.data
@@ -146,13 +131,17 @@ export default function NotificationScreen({ token: propToken }: NotificationScr
           setSelectedEventKey(tplList[0].event_key);
         }
       } catch (err: any) {
-        showMessage('Gagal Memuat', err?.message ?? 'Tidak dapat memuat data notifikasi.');
+        const msg =
+          err?.response?.data?.message ||
+          err?.message ||
+          'Tidak dapat memuat data notifikasi.';
+        showMessage('Gagal Memuat', msg);
       } finally {
         setLoading(false);
         setRefreshing(false);
       }
     },
-    [authHeaders, selectedEventKey],
+    [requestConfig, selectedEventKey],
   );
 
   useEffect(() => {
@@ -219,25 +208,24 @@ export default function NotificationScreen({ token: propToken }: NotificationScr
 
     try {
       setSending(true);
-      const headers = await authHeaders();
-      const res = await fetch(`${BASE_URL}/notifications/trigger`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
+      const res = await api.post(
+        '/notifications/trigger',
+        {
           event_key: selectedEventKey,
           phone,
           owner_name: ownerName,
           patient_name: patientName.trim() || '-',
-        }),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(json?.message || `Gagal mengirim pesan (${res.status}).`);
-      }
-      showMessage('Status Pengiriman', json?.message || 'Pesan berhasil diproses.');
+        },
+        requestConfig,
+      );
+      showMessage('Status Pengiriman', res?.data?.message || 'Pesan berhasil diproses.');
       await loadAll(true);
     } catch (err: any) {
-      showMessage('Gagal Mengirim', err?.message ?? 'Terjadi kesalahan saat mengirim pesan.');
+      const msg =
+        err?.response?.data?.message ||
+        err?.message ||
+        'Terjadi kesalahan saat mengirim pesan.';
+      showMessage('Gagal Mengirim', msg);
     } finally {
       setSending(false);
     }
@@ -246,25 +234,24 @@ export default function NotificationScreen({ token: propToken }: NotificationScr
   const handleRetryLog = async (item: LogItem) => {
     try {
       setRetryingId(item.id);
-      const headers = await authHeaders();
-      const res = await fetch(`${BASE_URL}/notifications/trigger`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
+      const res = await api.post(
+        '/notifications/trigger',
+        {
           event_key: item.event_key,
           phone: item.recipient_phone,
           owner_name: item.recipient_name,
           patient_name: '-',
-        }),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(json?.message || `Gagal kirim ulang (${res.status}).`);
-      }
-      showMessage('Kirim Ulang', json?.message || 'Pesan berhasil dikirim ulang.');
+        },
+        requestConfig,
+      );
+      showMessage('Kirim Ulang', res?.data?.message || 'Pesan berhasil dikirim ulang.');
       await loadAll(true);
     } catch (err: any) {
-      showMessage('Gagal Kirim Ulang', err?.message ?? 'Terjadi kesalahan.');
+      const msg =
+        err?.response?.data?.message ||
+        err?.message ||
+        'Terjadi kesalahan.';
+      showMessage('Gagal Kirim Ulang', msg);
     } finally {
       setRetryingId(null);
     }

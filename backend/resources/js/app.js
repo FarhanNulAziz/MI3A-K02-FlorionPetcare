@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { ActivityIndicator, View, Text } from 'react-native';
+import { ActivityIndicator, View, Text, Platform } from 'react-native';
+import Constants from 'expo-constants';
 
 // Import Screens
 import LoginScreen from './src/screens/auth/LoginScreen';
@@ -16,9 +17,28 @@ import { getToken } from './src/utils/storage';
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 
-// Konfigurasi URL untuk Web & Deep Linking
+// Auto-detect prefix untuk Web & Deep Linking (tanpa IP statis)
+const getLinkingPrefixes = () => {
+    const prefixes = [];
+
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location?.origin) {
+        prefixes.push(window.location.origin);
+    }
+
+    const hostUri =
+        Constants.expoConfig?.hostUri ||
+        Constants.manifest2?.extra?.expoGo?.debuggerHost ||
+        '';
+    if (hostUri) {
+        prefixes.push(`http://${hostUri}`);
+        prefixes.push(`exp://${hostUri}`);
+    }
+
+    return prefixes;
+};
+
 const linking = {
-    prefixes: ['http://localhost:8081', 'http://192.168.1.2:8081'],
+    prefixes: getLinkingPrefixes(),
     config: {
         screens: {
             Login: 'login',
@@ -44,7 +64,7 @@ function MainTabs() {
                 headerShown: false,
                 tabBarActiveTintColor: '#0D9488',
                 tabBarInactiveTintColor: '#9CA3AF',
-                tabBarStyle: { height: 60, paddingBottom: 10 }
+                tabBarStyle: { height: 60, paddingBottom: 10 },
             }}
         >
             {/* Contoh Tab, sesuaikan dengan komponen kalian */}
@@ -82,10 +102,9 @@ export default function App() {
     const [isLoggedIn, setIsLoggedIn] = useState(false);
 
     useEffect(() => {
-        // Cek token saat aplikasi pertama kali dibuka
         const checkLogin = async () => {
             const token = await getToken();
-            setIsLoggedIn(!!token); // true jika token ada
+            setIsLoggedIn(!!token);
             setIsLoading(false);
         };
         checkLogin();
@@ -109,10 +128,8 @@ export default function App() {
         >
             <Stack.Navigator screenOptions={{ headerShown: false }}>
                 {isLoggedIn ? (
-                    // Jika sudah login
                     <Stack.Screen name="MainTabs" component={MainTabs} />
                 ) : (
-                    // Jika belum login
                     <Stack.Screen
                         name="Login"
                         component={LoginScreen}
