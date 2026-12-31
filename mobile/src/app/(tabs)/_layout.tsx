@@ -91,7 +91,7 @@ function CustomDrawerContent(props: any) {
         </View>
       </View>
 
-      <ScrollView contentContainerStyle={styles.menuContainer} showsVerticalScrollIndicator={false}>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.menuContainer} showsVerticalScrollIndicator={false}>
         <MenuItem title="Dashboard" icon={'\u{1F4CA}'} path="/dashboard" />
         {canAccessPemilik && <MenuItem title="Data Pemilik" icon={'\u{1F464}'} path="/pemilik" />}
         {canAccessPasien && (
@@ -112,6 +112,7 @@ function CustomDrawerContent(props: any) {
           <MenuItem title="Notifikasi WhatsApp" icon={'\u{1F4AC}'} path="/notifikasi-wa" />
         )}
         {canAccessKeuangan && <MenuItem title="Laporan Keuangan" icon={'\u{1F4B0}'} path="/laporan-keuangan" />}
+        {role === 'admin' && <MenuItem title="Backup Data" icon={'\u{1F4BE}'} path="/backup" />}
         {role === 'admin' && (
           <MenuItem title="Kelola Pengguna" icon={'\u{1F465}'} path="/kelola-pengguna" />
         )}
@@ -268,7 +269,7 @@ const styles = StyleSheet.create({
   },
   logoTitle: { fontSize: 18, fontWeight: '900', color: '#0D9488' },
   logoSubtitle: { fontSize: 12, color: '#6B7280', marginTop: 2, fontWeight: '500' },
-  menuContainer: { flex: 1, paddingTop: 16, paddingHorizontal: 12 },
+  menuContainer: { paddingTop: 16, paddingBottom: 16, paddingHorizontal: 12 },
   menuItem: {
     flexDirection: 'row',
     alignItems: 'center',

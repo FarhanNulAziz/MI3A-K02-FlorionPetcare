@@ -91,6 +91,9 @@ return [
              */
             'databases' => [
                 env('DB_CONNECTION', 'mysql'),
+                'mysql_emr',
+                'mysql_pharmacy',
+                'mysql_inpatient',
             ],
         ],
 

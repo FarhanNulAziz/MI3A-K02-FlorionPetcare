@@ -6,10 +6,6 @@ use App\Models\WhatsappLog;
 use App\Models\WhatsappTemplate;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-use App\Models\Patient;
-use App\Models\Owner;
-use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 
 class WhatsappService
 {
@@ -38,8 +34,7 @@ class WhatsappService
         $normalizedPhone = $this->normalizePhone($phone);
 
         // Cek apakah fitur WA global atau template spesifik dinonaktifkan
-        $globalEnabled = filter_var(env('WHATSAPP_ENABLED', true), FILTER_VALIDATE_BOOLEAN);
-        if (!$globalEnabled || !$template->is_active) {
+        if (!config('florion.whatsapp.enabled') || !$template->is_active) {
             WhatsappLog::create([
                 'event_key' => $eventKey,
                 'recipient_phone' => $normalizedPhone,
@@ -64,8 +59,8 @@ class WhatsappService
      */
     public function dispatchToFonnte(?string $eventKey, string $phone, string $recipientName, string $messageBody): array
     {
-        $apiUrl = env('FONNTE_API_URL', 'https://api.fonnte.com/send');
-        $token = env('FONNTE_TOKEN', '');
+        $apiUrl = config('florion.whatsapp.url');
+        $token = (string) config('florion.whatsapp.token');
 
         // Mode Simulasi jika token Fonnte belum dikonfigurasi
         if (empty($token) || $token === 'isi_token_fonnte_disini') {
@@ -156,6 +151,18 @@ class WhatsappService
     }
 
     /**
+     * Kirim ulang pesan persis seperti yang tercatat di log.
+     */
+    public function resend(WhatsappLog $log): array
+    {
+        if (!config('florion.whatsapp.enabled')) {
+            return ['success' => false, 'status' => 'disabled', 'message' => 'Notifikasi WhatsApp sedang dinonaktifkan.'];
+        }
+
+        return $this->dispatchToFonnte($log->event_key, $log->recipient_phone, $log->recipient_name, $log->message_body);
+    }
+
+    /**
      * Ubah awalan 08xxx menjadi 628xxx
      */
     private function normalizePhone(string $phone): string
@@ -164,6 +171,6 @@ class WhatsappService
         if (str_starts_with($cleaned, '0')) {
             return '62' . substr($cleaned, 1);
         }
-        return $cleaned;
+        return str_starts_with($cleaned, '8') ? '62' . $cleaned : $cleaned;
     }
 }

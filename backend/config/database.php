@@ -69,6 +69,24 @@ return [
             ],
         ],
 
+        // Database microservice (MySQL di Docker, port 3311), dipakai untuk backup & restore.
+        ...collect(['emr', 'pharmacy', 'inpatient'])->mapWithKeys(fn (string $name) => [
+            "mysql_{$name}" => [
+                'driver' => 'mysql',
+                'host' => env('MICRO_DB_HOST', '127.0.0.1'),
+                'port' => env('MICRO_DB_PORT', '3311'),
+                'database' => "florion_{$name}",
+                'username' => env('MICRO_DB_USERNAME', 'root'),
+                'password' => env('MICRO_DB_PASSWORD', 'root'),
+                'charset' => 'utf8mb4',
+                'collation' => 'utf8mb4_unicode_ci',
+                'dump' => [
+                    'use_single_transaction' => true,
+                    'timeout' => 60 * 5,
+                ],
+            ],
+        ])->all(),
+
         'mariadb' => [
             'driver' => 'mariadb',
             'url' => env('DB_URL'),

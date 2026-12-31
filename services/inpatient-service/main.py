@@ -131,11 +131,13 @@ def push_inpatient_to_cashier(h: Hospitalization, days: int, total_cost: int) ->
         return False
 
 
-def notify_inpatient_completed(h: Hospitalization) -> bool:
-    headers = {"Accept": "application/json", "Content-Type": "application/json"}
-    if INTERNAL_SERVICE_TOKEN:
-        headers["X-Internal-Token"] = INTERNAL_SERVICE_TOKEN
-        headers["Authorization"] = f"Bearer {INTERNAL_SERVICE_TOKEN}"
+def notify_inpatient_completed(h: Hospitalization) -> str:
+    """Mengembalikan status WA: sent | simulated | disabled | failed."""
+    headers = {
+        "Accept": "application/json",
+        "Content-Type": "application/json",
+        "X-Internal-Token": INTERNAL_SERVICE_TOKEN,
+    }
 
     payload = {
         "event_key": "inpatient_completed",
@@ -144,18 +146,20 @@ def notify_inpatient_completed(h: Hospitalization) -> bool:
     }
 
     try:
-        with httpx.Client(timeout=5.0) as client:
+        # Read timeout harus lebih lama dari timeout Laravel -> Fonnte (10 detik).
+        with httpx.Client(timeout=httpx.Timeout(15.0, connect=3.0)) as client:
             res = client.post(
-                f"{LARAVEL_API_URL}/notifications/trigger-patient",
+                f"{LARAVEL_API_URL}/internal/notifications/trigger-patient",
                 json=payload,
                 headers=headers,
             )
-            if res.status_code not in (200, 201):
+            if res.status_code != 200:
                 print(f"[WARN] WA notification response ({res.status_code}): {res.text}")
-            return res.status_code in (200, 201)
+                return "failed"
+            return res.json().get("status", "failed")
     except Exception as exc:
         print(f"[WARN] Gagal mengirim trigger WA inpatient #{h.id}: {exc}")
-        return False
+        return "failed"
 
 # ==================== Pydantic Schemas ====================
 
@@ -377,7 +381,7 @@ def _process_discharge(hosp_id: int, db: Session, discharge_date_str: Optional[s
     db.refresh(hosp)
 
     pushed = push_inpatient_to_cashier(hosp, days, total_cost)
-    wa_notified = notify_inpatient_completed(hosp)
+    wa_status = notify_inpatient_completed(hosp)
 
     return {
         "message": "Pasien berhasil dipulangkan",
@@ -390,7 +394,8 @@ def _process_discharge(hosp_id: int, db: Session, discharge_date_str: Optional[s
             "total_cost": total_cost,
         },
         "pushed_to_cashier": pushed,
-        "wa_notified": wa_notified,
+        "wa_notified": wa_status == "sent",
+        "wa_status": wa_status,
     }
 
 

@@ -67,6 +67,8 @@ return [
             'client_secret' => env('GOOGLE_DRIVE_CLIENT_SECRET'),
             'refresh_token' => env('GOOGLE_DRIVE_REFRESH_TOKEN'),
             'folder_id' => env('GOOGLE_DRIVE_FOLDER_ID'),
+            // Tanpa ini, kegagalan baca/tulis hanya mengembalikan false/null (error tertelan).
+            'throw' => true,
         ],
 
     ],

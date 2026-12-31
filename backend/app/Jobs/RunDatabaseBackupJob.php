@@ -16,7 +16,12 @@ class RunDatabaseBackupJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    public int $timeout = 300;
+    // DB_QUEUE_RETRY_AFTER di .env harus lebih besar dari nilai ini.
+    public int $timeout = 600;
+
+    public int $tries = 1;
+
+    public bool $failOnTimeout = true;
 
     public function __construct(public string $runId) {}
 
@@ -29,22 +34,18 @@ class RunDatabaseBackupJob implements ShouldQueue
         ], now()->addHours(6));
 
         try {
-            // Pastikan binary MySQL Laragon & SystemRoot tersedia di proses CLI worker
-            $mysqlBin = env('DB_DUMP_PATH', 'C:\\laragon\\bin\\mysql\\mysql-8.0.30-winx64\\bin');
-            $currentPath = getenv('PATH') ?: '';
-            if (! str_contains(strtolower($currentPath), strtolower($mysqlBin))) {
-                putenv('PATH=' . $mysqlBin . ';' . $currentPath);
-            }
-            if (! getenv('SystemRoot')) {
+            if (PHP_OS_FAMILY === 'Windows' && ! getenv('SystemRoot')) {
                 putenv('SystemRoot=C:\\Windows');
             }
 
-            $exitCode = Artisan::call('backup:run', ['--only-db' => true]);
+            $exitCode = Artisan::call('backup:run', ['--only-db' => true, '--disable-notifications' => true]);
             $output = trim(Artisan::output());
 
             if ($exitCode !== 0) {
                 throw new \RuntimeException($output !== '' ? $output : 'backup:run keluar dengan kode non-nol.');
             }
+
+            Cache::forget('backup_list:' . config('backup.backup.destination.disks.0', 'google'));
 
             Cache::put($this->cacheKey(), [
                 'run_id' => $this->runId,
@@ -67,6 +68,17 @@ class RunDatabaseBackupJob implements ShouldQueue
 
             throw $e;
         }
+    }
+
+    // Dipanggil Laravel saat job mati di luar handle() (timeout / max attempts).
+    public function failed(?Throwable $e): void
+    {
+        Cache::put($this->cacheKey(), [
+            'run_id' => $this->runId,
+            'status' => 'failed',
+            'error' => $e?->getMessage() ?? 'Job backup gagal.',
+            'updated_at' => now()->toIso8601String(),
+        ], now()->addHours(6));
     }
 
     private function cacheKey(): string

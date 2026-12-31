@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\Admin\AdminUserController;
 use App\Http\Controllers\Api\Admin\BackupController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\AuthController;
+use App\Http\Middleware\VerifyInternalToken;
 use App\Http\Controllers\HospitalizationController;
 use App\Http\Controllers\OwnerController;
 use App\Http\Controllers\PatientController;
@@ -18,6 +19,10 @@ Route::post('/register', [AuthController::class, 'register']);
 
 // Internal Auto-Billing Webhook (dari microservice Farmasi & Rawat Inap)
 Route::post('/internal/billing/auto-queue', [TransactionController::class, 'autoQueue']);
+
+// Notifikasi WA dari inpatient-service (tanpa JWT, pakai X-Internal-Token)
+Route::post('/internal/notifications/trigger-patient', [NotificationController::class, 'triggerByPatient'])
+    ->middleware(VerifyInternalToken::class);
 
 // Protected Routes
 Route::middleware('auth:api')->group(function () {
@@ -83,10 +88,11 @@ Route::middleware('auth:api')->group(function () {
     });
 
     // Notifikasi WhatsApp (US-5001)
-    Route::prefix('notifications')->group(function () {
+    Route::prefix('notifications')->middleware('role:admin')->group(function () {
         Route::get('/templates', [NotificationController::class, 'getTemplates']);
         Route::put('/templates/{id}', [NotificationController::class, 'updateTemplate']);
         Route::get('/logs', [NotificationController::class, 'getLogs']);
+        Route::post('/logs/{id}/retry', [NotificationController::class, 'retry']);
         Route::post('/trigger', [NotificationController::class, 'trigger']);
         Route::post('/test', [NotificationController::class, 'sendTest']);
     });

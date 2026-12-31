@@ -17,6 +17,7 @@ import {
   downloadBackupFile,
   fetchBackups,
   fetchBackupStatus,
+  localBackupName,
   restoreBackupFile,
   triggerManualBackup,
 } from '../../services/backupService';
@@ -306,7 +307,8 @@ export default function BackupScreen({ token }: BackupScreenProps) {
   const [restoringFile, setRestoringFile] = useState<string | null>(null);
   const [deletingFile, setDeletingFile] = useState<string | null>(null);
   const [statusInfo, setStatusInfo] = useState<BackupStatusResponse | null>(null);
-  const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pollSessionRef = useRef(0);
 
   const totalBytes = useMemo(
     () => files.reduce((sum, item) => sum + (item.size_bytes || 0), 0),
@@ -318,8 +320,9 @@ export default function BackupScreen({ token }: BackupScreenProps) {
   );
 
   const stopPolling = useCallback(() => {
+    pollSessionRef.current += 1; // batalkan request polling yang masih berjalan
     if (pollTimerRef.current) {
-      clearInterval(pollTimerRef.current);
+      clearTimeout(pollTimerRef.current);
       pollTimerRef.current = null;
     }
   }, []);
@@ -329,7 +332,7 @@ export default function BackupScreen({ token }: BackupScreenProps) {
       if (!token) return;
       if (isManualRefresh) setRefreshing(true);
       try {
-        const res = await fetchBackups(token);
+        const res = await fetchBackups(token, isManualRefresh);
         if (res?.disk) setDisk(res.disk);
         setFiles(Array.isArray(res?.data) ? res.data : []);
       } catch (err: any) {
@@ -350,42 +353,52 @@ export default function BackupScreen({ token }: BackupScreenProps) {
   const startPolling = useCallback(
     (runId: string) => {
       stopPolling();
+      const session = pollSessionRef.current;
+      const startedAt = Date.now();
       let errorCount = 0;
-      const MAX_ERRORS = 5;
 
+      const finish = (title?: string, message?: string) => {
+        stopPolling();
+        setIsTriggering(false);
+        if (title && message) showMessage(title, message);
+      };
+
+      // setTimeout berantai: request berikutnya menunggu yang sebelumnya selesai.
       const checkOnce = async () => {
         try {
           const st = await fetchBackupStatus(token, runId);
+          if (session !== pollSessionRef.current) return;
           errorCount = 0;
           setStatusInfo({ ...st, run_id: st.run_id ?? runId });
 
           if (st.status === 'completed') {
-            stopPolling();
-            setIsTriggering(false);
-            await loadBackups();
-          } else if (st.status === 'failed') {
-            stopPolling();
-            setIsTriggering(false);
-            showMessage('Backup Gagal', st.error || 'Proses backup gagal dijalankan.');
-          } else if (st.status !== 'queued' && st.status !== 'running') {
-            stopPolling();
-            setIsTriggering(false);
+            finish();
+            await loadBackups(true);
+            return;
+          }
+          if (st.status === 'failed') {
+            return finish('Backup Gagal', st.error || 'Proses backup gagal dijalankan.');
+          }
+          if (st.status !== 'queued' && st.status !== 'running') {
+            return finish();
+          }
+          if (st.status === 'queued' && Date.now() - startedAt > 60000) {
+            return finish('Backup Belum Diproses', 'Pastikan "php artisan queue:work" sedang berjalan.');
+          }
+          if (Date.now() - startedAt > 660000) {
+            return finish('Waktu Habis', 'Backup terlalu lama. Cek storage/logs/laravel.log.');
           }
         } catch (err: any) {
+          if (session !== pollSessionRef.current) return;
           errorCount += 1;
-          if (errorCount >= MAX_ERRORS) {
-            stopPolling();
-            setIsTriggering(false);
-            showMessage(
-              'Gagal Memantau Backup',
-              err?.message ?? 'Tidak dapat mengambil status backup dari server.',
-            );
+          if (errorCount >= 5) {
+            return finish('Gagal Memantau Backup', err?.message ?? 'Tidak dapat mengambil status backup.');
           }
         }
+        pollTimerRef.current = setTimeout(checkOnce, 3000);
       };
 
       checkOnce();
-      pollTimerRef.current = setInterval(checkOnce, 2500);
     },
     [token, stopPolling, loadBackups],
   );
@@ -531,9 +544,6 @@ export default function BackupScreen({ token }: BackupScreenProps) {
             >
               Status: {String(statusInfo.status).toUpperCase()}
             </Text>
-            {statusInfo.run_id ? (
-              <Text style={styles.statusMeta}>ID: {statusInfo.run_id}</Text>
-            ) : null}
             {statusInfo.error ? (
               <Text style={[styles.statusMeta, styles.statusTextError]}>
                 {statusInfo.error}
@@ -574,7 +584,7 @@ export default function BackupScreen({ token }: BackupScreenProps) {
             return (
               <View style={styles.itemCard}>
                 <View style={{ flex: 1, minWidth: 200 }}>
-                  <Text style={styles.fileName}>{item.filename}</Text>
+                  <Text style={styles.fileName}>{localBackupName(item.filename)}</Text>
                   <Text style={styles.fileMeta}>
                     {formatBytes(item.size_bytes)} • {formatDate(item.last_modified)}
                   </Text>

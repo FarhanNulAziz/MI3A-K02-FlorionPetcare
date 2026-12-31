@@ -18,6 +18,19 @@ export interface BackupStatusResponse {
   updated_at?: string;
 }
 
+// Nama asli di Drive memakai UTC (mis. 2026-12-30-20-18-12.zip).
+// Ubah ke waktu lokal perangkat hanya untuk tampilan & nama unduhan.
+export function localBackupName(filename: string): string {
+  const m = filename.match(
+    /^(\d{4})-(\d{2})-(\d{2})-(\d{2})-(\d{2})-(\d{2})\.zip$/,
+  );
+  if (!m) return filename;
+  const [, y, mo, d, h, mi, s] = m.map(Number);
+  const t = new Date(Date.UTC(y, mo - 1, d, h, mi, s));
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `backup-florion-${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}-${p(t.getHours())}-${p(t.getMinutes())}-${p(t.getSeconds())}.zip`;
+}
+
 const getBaseUrl = (): string => {
   const raw =
     process.env.EXPO_PUBLIC_API_URL ||
@@ -45,10 +58,15 @@ async function authHeaders(token?: string | null, accept = "application/json") {
 
 export async function fetchBackups(
   token?: string,
+  refresh = false,
 ): Promise<{ disk: string; data: BackupItem[] }> {
   try {
     const headers = await authHeaders(token);
-    const res = await api.get("/admin/backups", { headers });
+    const res = await api.get("/admin/backups", {
+      headers,
+      timeout: 60000,
+      params: refresh ? { refresh: 1 } : undefined,
+    });
     return res.data;
   } catch (err: any) {
     const status = err?.response?.status;
@@ -65,7 +83,11 @@ export async function triggerManualBackup(
 ): Promise<{ run_id: string; status: string; message: string }> {
   try {
     const headers = await authHeaders(token);
-    const res = await api.post("/admin/backups", {}, { headers });
+    const res = await api.post(
+      "/admin/backups",
+      {},
+      { headers, timeout: 30000 },
+    );
     return res.data;
   } catch (err: any) {
     const status = err?.response?.status;
@@ -85,7 +107,7 @@ export async function fetchBackupStatus(
     const headers = await authHeaders(token);
     const res = await api.get(
       `/admin/backups/status/${encodeURIComponent(runId)}`,
-      { headers },
+      { headers, timeout: 15000 },
     );
     return res.data;
   } catch (err: any) {
@@ -122,7 +144,7 @@ export async function downloadBackupFile(
     const objectUrl = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = objectUrl;
-    link.download = filename;
+    link.download = localBackupName(filename);
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -136,7 +158,7 @@ export async function downloadBackupFile(
     throw new Error("Direktori penyimpanan lokal tidak tersedia.");
   }
 
-  const targetUri = `${baseDir}${filename}`;
+  const targetUri = `${baseDir}${localBackupName(filename)}`;
 
   const result = await FileSystem.downloadAsync(url, targetUri, {
     headers: {
@@ -161,7 +183,7 @@ export async function restoreBackupFile(
     const res = await api.post(
       `/admin/backups/${safeName}/restore`,
       {},
-      { headers },
+      { headers, timeout: 660000 },
     );
     return res.data;
   } catch (err: any) {
@@ -182,7 +204,10 @@ export async function deleteBackupFile(
   try {
     const safeName = encodeURIComponent(filename);
     const headers = await authHeaders(token);
-    const res = await api.delete(`/admin/backups/${safeName}`, { headers });
+    const res = await api.delete(`/admin/backups/${safeName}`, {
+      headers,
+      timeout: 60000,
+    });
     return res.data;
   } catch (err: any) {
     const status = err?.response?.status;

@@ -76,10 +76,10 @@ class NotificationController extends Controller
             ['patient_name' => $validated['patient_name'] ?? '-']
         );
 
-        return response()->json($result, $result['success'] ? 200 : 500);
+        return response()->json($result, $result['success'] ? 200 : 502);
     }
 
-    // POST /api/notifications/trigger-patient - Dipanggil microservice (inpatient-service)
+    // POST /api/internal/notifications/trigger-patient - Dipanggil microservice (inpatient-service)
     public function triggerByPatient(Request $request)
     {
         $validated = $request->validate([
@@ -105,7 +105,15 @@ class NotificationController extends Controller
             ['patient_name' => $patient?->name ?? 'Pasien']
         );
 
-        return response()->json($result, $result['success'] ? 200 : 500);
+        return response()->json($result, $result['success'] ? 200 : 502);
+    }
+
+    // POST /api/notifications/logs/{id}/retry
+    public function retry($id)
+    {
+        $result = $this->whatsappService->resend(WhatsappLog::findOrFail($id));
+
+        return response()->json($result, $result['success'] ? 200 : 422);
     }
 
     // POST /api/notifications/test - Uji kirim pesan WA dari halaman Admin

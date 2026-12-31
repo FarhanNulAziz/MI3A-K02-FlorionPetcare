@@ -71,44 +71,49 @@ class GoogleDriveAdapter implements FilesystemAdapter
         $fileName = array_pop($parts);
         $parentId = $this->ensureFolderPath($parts, true);
 
+        $client = $this->service->getClient();
+
         try {
-            $data = stream_get_contents($contents);
-            if ($data === false) {
-                throw new RuntimeException('Gagal membaca stream backup.');
+            $size = fstat($contents)['size'] ?? 0;
+            if ($size <= 0) {
+                throw new RuntimeException('Stream backup kosong.');
             }
 
             $existingId = $this->findFileIdInFolder($fileName, $parentId);
 
-            if ($existingId !== null) {
-                $this->service->files->update(
-                    $existingId,
-                    new DriveFile(),
-                    [
-                        'data' => $data,
-                        'mimeType' => 'application/octet-stream',
-                        'uploadType' => 'multipart',
-                        'supportsAllDrives' => true,
-                    ]
-                );
+            // Upload resumable per 5 MB: file tidak dimuat utuh ke memori.
+            $client->setDefer(true);
+            $params = ['supportsAllDrives' => true, 'fields' => 'id'];
 
-                return;
+            if ($existingId !== null) {
+                $request = $this->service->files->update($existingId, new DriveFile(), $params);
+            } else {
+                $meta = new DriveFile();
+                $meta->setName($fileName);
+                $meta->setParents([$parentId]);
+                $request = $this->service->files->create($meta, $params);
             }
 
-            $meta = new DriveFile();
-            $meta->setName($fileName);
-            $meta->setParents([$parentId]);
+            $chunkSize = 5 * 1024 * 1024;
+            $upload = new \Google\Http\MediaFileUpload($client, $request, 'application/zip', null, true, $chunkSize);
+            $upload->setFileSize($size);
 
-            $this->service->files->create(
-                $meta,
-                [
-                    'data' => $data,
-                    'mimeType' => 'application/octet-stream',
-                    'uploadType' => 'multipart',
-                    'supportsAllDrives' => true,
-                ]
-            );
+            $result = false;
+            while ($result === false && ! feof($contents)) {
+                $chunk = stream_get_contents($contents, $chunkSize);
+                if ($chunk === false || $chunk === '') {
+                    break;
+                }
+                $result = $upload->nextChunk($chunk);
+            }
+
+            if ($result === false) {
+                throw new RuntimeException('Upload ke Google Drive tidak selesai.');
+            }
         } catch (Throwable $e) {
             throw UnableToWriteFile::atLocation($path, $e->getMessage(), $e);
+        } finally {
+            $client->setDefer(false);
         }
     }
 
@@ -142,14 +147,20 @@ class GoogleDriveAdapter implements FilesystemAdapter
                 'https://www.googleapis.com/drive/v3/files/%s?alt=media&supportsAllDrives=true',
                 rawurlencode($fileId)
             );
-            $response = $httpClient->request('GET', $url);
-            $body = (string) $response->getBody();
-
-            $stream = fopen('php://temp', 'r+');
+            // Diunduh bertahap ke file sementara, bukan ke memori.
+            $stream = tmpfile();
             if ($stream === false) {
-                throw UnableToReadFile::fromLocation($path, 'Gagal membuka stream.');
+                throw new RuntimeException('Gagal membuka stream.');
             }
-            fwrite($stream, $body);
+            $response = $httpClient->request('GET', $url, ['sink' => $stream, 'timeout' => 600]);
+
+            // Tanpa cek ini, JSON error dari Google tersimpan sebagai "file backup".
+            if ($response->getStatusCode() !== 200) {
+                throw new RuntimeException('Google Drive membalas HTTP ' . $response->getStatusCode());
+            }
+
+            // Guzzle menutup resource sink saat objek response dibuang; lepaskan dulu.
+            $response->getBody()->detach();
             rewind($stream);
 
             return $stream;

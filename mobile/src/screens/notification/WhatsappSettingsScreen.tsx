@@ -235,13 +235,8 @@ export default function NotificationScreen({ token: propToken }: NotificationScr
     try {
       setRetryingId(item.id);
       const res = await api.post(
-        '/notifications/trigger',
-        {
-          event_key: item.event_key,
-          phone: item.recipient_phone,
-          owner_name: item.recipient_name,
-          patient_name: '-',
-        },
+        `/notifications/logs/${item.id}/retry`,
+        {},
         requestConfig,
       );
       showMessage('Kirim Ulang', res?.data?.message || 'Pesan berhasil dikirim ulang.');

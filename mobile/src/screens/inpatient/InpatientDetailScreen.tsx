@@ -139,7 +139,14 @@ export default function InpatientDetailScreen() {
       const summaryText = bill
         ? `Lama rawat: ${bill.total_days} hari\nTotal biaya inap: Rp ${Number(bill.total_cost).toLocaleString('id-ID')}`
         : `Lama rawat: ${res?.days || 1} hari\nTotal biaya inap: Rp ${Number(res?.total_cost || 0).toLocaleString('id-ID')}`;
-      notify('Pasien Pulang (Discharge)', summaryText);
+      const waText: Record<string, string> = {
+        sent: 'terkirim',
+        simulated: 'simulasi (token Fonnte belum diisi)',
+        disabled: 'dinonaktifkan',
+        failed: 'gagal, cek log Notifikasi WhatsApp',
+      };
+      const waLine = res?.wa_status ? `\nWhatsApp: ${waText[res.wa_status] ?? res.wa_status}` : '';
+      notify('Pasien Pulang (Discharge)', summaryText + waLine);
       loadDetail();
     } catch (error: any) {
       notify('Gagal', error?.response?.data?.detail || 'Gagal memulangkan pasien.');
